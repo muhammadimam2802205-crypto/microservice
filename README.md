@@ -21,6 +21,7 @@ memakai katalog, keranjang, ulasan, dan pesanan secara langsung tanpa API Gatewa
 > **Untuk presentasi/demo:** lihat **[`DEMO.md`](DEMO.md)** — panduan langkah demi langkah
 > menjelaskan arsitektur, folder/file, alur kode, skenario demo, error, dan troubleshooting.
 > Untuk materi slide dan naskah bicara, lihat **[`PRESENTASI.md`](PRESENTASI.md)**.
+> Untuk skrip kata demi kata yang siap dibaca, lihat **[`SKRIP_PRESENTASI.md`](SKRIP_PRESENTASI.md)**.
 
 ---
 </div>
@@ -496,6 +497,7 @@ mi-pdsku/
 ├── README.md                   # dokumentasi proyek
 ├── DEMO.md                     # panduan demo: arsitektur, folder, alur, skenario
 ├── PRESENTASI.md               # materi slide, naskah bicara, demo, dan Q&A
+├── SKRIP_PRESENTASI.md         # skrip presentasi kata demi kata + penjelasan kode
 ├── database/
 │   ├── init.sql                # skema + data awal product-db
 │   └── product-images.sql      # UPDATE gambar produk (dijalankan setelah init.sql)

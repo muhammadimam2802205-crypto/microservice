@@ -4,6 +4,7 @@ Dokumen ini membantu kamu menjelaskan proyek saat presentasi/demo. Isinya: alur 
 catatan bicara, naskah 5 menit, langkah demo, dan bank pertanyaan.
 
 > Untuk perintah teknis yang lebih lengkap, lihat [`DEMO.md`](DEMO.md).
+> Untuk skrip kata demi kata yang siap dibaca, lihat [`SKRIP_PRESENTASI.md`](SKRIP_PRESENTASI.md).
 
 ---
 
