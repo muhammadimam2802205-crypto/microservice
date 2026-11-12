@@ -15,6 +15,12 @@ Fokus pengerjaan UTS ada pada **order-service**: checkout dari keranjang, detail
 daftar pesanan per user (dengan filter status), dan pembayaran pesanan. Service lain dipakai
 apa adanya sesuai kontrak yang sudah ada dan **tidak diubah perilakunya**.
 
+Selain itu tersedia **`ecommerce-ui`** (React + Vite) sebagai frontend demo opsional yang
+memakai katalog, keranjang, ulasan, dan pesanan secara langsung tanpa API Gateway.
+
+> **Untuk presentasi/demo:** lihat **[`DEMO.md`](DEMO.md)** — panduan langkah demi langkah
+> menjelaskan arsitektur, folder/file, alur kode, skenario demo, error, dan troubleshooting.
+
 ---
 </div>
 
@@ -118,8 +124,11 @@ order-service).
 
 **Migrasi berjalan otomatis.** Image order-service menjalankan `php artisan migrate --force`
 dengan retry terbatas (maksimal 20 percobaan × 3 detik) sebelum `php artisan serve`.
-Database product diinisialisasi otomatis dari `database/init.sql` (mount ke
-`/docker-entrypoint-initdb.d`).
+Database product diinisialisasi otomatis dari `database/init.sql`, lalu
+`database/product-images.sql` mengganti gambar placeholder 1×1 dengan foto produk asli
+(keduanya di-mount ke `/docker-entrypoint-initdb.d` dan dijalankan berurutan). Kedua script
+hanya dijalankan saat volume `product-db-data` masih kosong; lihat
+[`product-images/README.md`](product-images/README.md) untuk pipeline gambarnya.
 
 ### 2.3 URL tiap service
 
@@ -129,6 +138,7 @@ Database product diinisialisasi otomatis dari `database/init.sql` (mount ke
 | product-service | http://localhost:3000 | `curl http://localhost:3000/healt` (perhatikan ejaan `healt` milik service asli) |
 | cart-service | http://localhost:3001 | `curl http://localhost:3001/carts/1` |
 | review-service | http://localhost:3002 | `curl http://localhost:3002/health` |
+| ecommerce-ui (opsional) | http://localhost:5173 | `npm run dev` di folder `ecommerce-ui` |
 
 > **Catatan penting:** `order-service` didaftarkan dengan `apiPrefix: ''`, sehingga endpoint
 > **tanpa** awalan `/api`. Gunakan `http://localhost:3003/orders`, bukan `/api/orders`.
@@ -152,6 +162,24 @@ docker compose up --build
 
 `docker compose down -v` menghapus **seluruh** data: pesanan, keranjang, produk (akan di-seed
 ulang dari `database/init.sql` saat product-db dibuat ulang), dan review.
+
+### 2.6 Frontend ecommerce-ui (opsional)
+
+`ecommerce-ui/` adalah frontend React + Vite yang memakai keempat service secara langsung.
+Frontend tidak dijalankan oleh compose; jalankan setelah backend siap:
+
+```bash
+cd ecommerce-ui
+npm install
+npm run dev      # http://localhost:5173
+```
+
+Halaman yang tersedia: katalog, detail produk + ulasan, keranjang, daftar pesanan dengan filter
+status, dan detail/pembayaran pesanan. Base URL service dapat dioverride lewat `.env`
+(lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di `ecommerce-ui/README.md`.
+
+CORS untuk origin Vite sudah aktif di `cart-service`, `review-service`, dan `order-service`
+lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu.
 
 ---
 
@@ -388,14 +416,15 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 | `PRODUCT_SERVICE_TIMEOUT` | `5` | detik, di-clamp maksimal 5 |
 | `CART_SERVICE_BASE_URL` | `http://localhost:3001` (`http://cart-service:3001` di compose) | |
 | `CART_SERVICE_TIMEOUT` | `5` | detik, di-clamp maksimal 5 |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,...` | origin frontend yang diizinkan (dipisahkan koma) |
 
 ### 4.2 Variabel penting di `docker-compose.yml`
 
 | Service | Variabel kunci |
 |---|---|
-| `order-service` | `APP_ENV=local`, `APP_DEBUG=true`, `APP_KEY=<demo base64>`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=debug`, `DB_HOST=order-db`, `DB_DATABASE=orderdb`, `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CART_SERVICE_BASE_URL=http://cart-service:3001` |
-| `cart-service` | `APP_KEY=<demo base64>`, `APP_ENV=local`, `APP_DEBUG=true`, `LOG_CHANNEL=stderr`, `DB_HOST=cart-db` (pgsql), `PRODUCT_SERVICE_BASE_URL=http://product-services:3000` |
-| `review-service` | `HOST=0.0.0.0`, `PORT=3002`, `MONGO_URI=mongodb://appuser:apppassword@review-db:27017/?authSource=admin`, `PRODUCT_SERVICE_URL=http://product-services:3000` |
+| `order-service` | `APP_ENV=local`, `APP_DEBUG=true`, `APP_KEY=<demo base64>`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=debug`, `DB_HOST=order-db`, `DB_DATABASE=orderdb`, `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CART_SERVICE_BASE_URL=http://cart-service:3001`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
+| `cart-service` | `APP_KEY=<demo base64>`, `APP_ENV=local`, `APP_DEBUG=true`, `LOG_CHANNEL=stderr`, `DB_HOST=cart-db` (pgsql), `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
+| `review-service` | `HOST=0.0.0.0`, `PORT=3002`, `MONGO_URI=mongodb://appuser:apppassword@review-db:27017/?authSource=admin`, `PRODUCT_SERVICE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `product-services` | `DB_HOST=product-db`, `DB_NAME=productdb`, `DB_USER=appuser`, `DB_PASSWORD=apppassword`; `PORT` sengaja **tidak** di-set (default `3000` di `server.js`, karena `wait-for-it` menimpa variabel `PORT` dari argumen `product-db:3306`) |
 | Database | `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `POSTGRES_*`, `MONGO_INITDB_ROOT_*` (kredensial demo) |
 
@@ -461,17 +490,32 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 ```
 mi-pdsku/
 ├── docker-compose.yml          # orkestrasi 4 service + 4 database
+├── README.md                   # dokumentasi proyek
+├── DEMO.md                     # panduan demo: arsitektur, folder, alur, skenario
 ├── database/
-│   └── init.sql                # skema + data awal product-db
+│   ├── init.sql                # skema + data awal product-db
+│   └── product-images.sql      # UPDATE gambar produk (dijalankan setelah init.sql)
+├── product-images/             # arsip gambar produk terormalisasi (800×800 JPEG)
+│   ├── processed/              # gambar yang dikonversi ke Base64 oleh product-images.sql
+│   └── README.md               # pipeline processed → SQL → DB
+├── ecommerce-ui/               # frontend React + Vite (opsional) — :5173
+│   ├── .env.example            # VITE_*_API_URL untuk tiap service
+│   ├── src/
+│   │   ├── components/         # cart, common, layout, product, review
+│   │   ├── context/            # UserContext, CartContext
+│   │   ├── pages/              # Home, ProductDetail, Cart, Orders, OrderDetail
+│   │   ├── services/           # endpoint product/cart/review/order
+│   │   └── styles/             # token, global, layout, katalog, keranjang, pesanan
+│   └── README.md
 ├── product-service/            # Node.js/Express  — :3000
-│   ├── Dockerfile
+│   ├── Dockerfile, .dockerignore
 │   ├── app.js, server.js
 │   ├── routes/, controllers/, models/, config/
 ├── cart-service/               # Laravel           — :3001
-│   ├── Dockerfile, docker-compose.yml
+│   ├── Dockerfile
 │   ├── app/, routes/, database/
 ├── review-service/             # Flask             — :3002
-│   ├── Dockerfile, docker-compose.yml, requirements.txt
+│   ├── Dockerfile, requirements.txt
 │   ├── run.py, app/
 ├── order-service/              # Laravel           — :3003  (fokus UTS)
 │   ├── Dockerfile, .dockerignore
@@ -484,4 +528,5 @@ mi-pdsku/
 │   │   └── Services/           # OrderService
 │   ├── routes/api.php
 │   ├── database/migrations/
-    └── bootstrap/app.php       # apiPrefix '', handler 404 JSON
+│   └── bootstrap/app.php       # apiPrefix '', handler 404 JSON
+```

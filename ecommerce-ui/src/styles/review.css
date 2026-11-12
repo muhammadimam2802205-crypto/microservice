@@ -1,0 +1,110 @@
+/* Layout ulasan + form review */
+.reviews__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.reviews__list-column {
+  min-width: 0;
+}
+
+/* Form review */
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.review-form__title {
+  font-size: var(--text-lg);
+  margin-bottom: 4px;
+}
+
+.rating-field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rating-field__legend {
+  padding: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.rating-options {
+  display: flex;
+  gap: 2px;
+}
+
+.rating-option {
+  padding: 2px;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: #d1d5db;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color var(--transition), box-shadow var(--transition);
+}
+
+.rating-option:hover {
+  color: var(--color-accent);
+}
+
+.rating-option--active {
+  color: var(--color-accent);
+}
+
+.rating-option:focus-within {
+  box-shadow: var(--focus-ring);
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.form-field textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 10px 12px;
+  font-weight: 400;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+}
+
+.form-field textarea:hover {
+  border-color: var(--color-primary);
+}
+
+.form-field__hint {
+  align-self: flex-end;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.review-form__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+@media (max-width: 1024px) {
+  .reviews__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
