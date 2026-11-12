@@ -530,7 +530,7 @@ autentikasi, tanpa pagination, dan tanpa automated test.
 | Gambar produk kotak/placeholder | `product-images.sql` belum dijalankan | Reset volume, atau jalankan SQL manual di container |
 | Order 500 / migration gagal | order-db belum siap | Lihat `docker compose logs -f order-service`; image punya retry migration 20× |
 | Port sudah dipakai | Service lokal lain di 3000–3003/5173 | Hentikan proses tersebut atau ubah mapping port |
-| CORS error di browser | Origin tidak terdaftar | Tambahkan origin ke `CORS_ALLOWED_ORIGINS` lalu restart service |
+| CORS error di browser | Origin tidak terdaftar | Semua port `localhost`/`127.0.0.1` sudah diizinkan; untuk origin lain tambahkan ke `CORS_ALLOWED_ORIGINS` lalu restart service |
 | `GET /api/orders` 404 | order-service tanpa prefix `/api` | Gunakan `http://localhost:3003/orders` |
 | Build product-service membengkak | File non-runtime ikut ter-copy | `node_modules/` dan `.env` sudah dikecualikan lewat `product-service/.dockerignore` |
 

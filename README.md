@@ -179,7 +179,9 @@ status, dan detail/pembayaran pesanan. Base URL service dapat dioverride lewat `
 (lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di `ecommerce-ui/README.md`.
 
 CORS untuk origin Vite sudah aktif di `cart-service`, `review-service`, dan `order-service`
-lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu.
+lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu. Untuk
+pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan, sehingga Vite tetap
+bisa dipakai bila port 5173 bergeser.
 
 ---
 

@@ -4,6 +4,7 @@
 
 import logging
 import os
+import re
 
 from dotenv import load_dotenv
 from flask import Flask, jsonify, make_response, request
@@ -17,6 +18,10 @@ DEFAULT_CORS_ORIGINS = (
     "http://localhost:4173,"
     "http://127.0.0.1:4173"
 )
+
+# Port Vite bisa bergeser (5173 → 5174) bila port sebelumnya dipakai.
+# Untuk pengembangan lokal, izinkan semua port di localhost/127.0.0.1.
+LOCAL_ORIGIN_PATTERN = re.compile(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$")
 
 
 def _cors_origins():
@@ -37,13 +42,18 @@ def create_app():
 
     allowed_origins = _cors_origins()
 
+    def is_allowed_origin(origin):
+        return origin in allowed_origins or bool(
+            LOCAL_ORIGIN_PATTERN.match(origin)
+        )
+
     # Frontend Vite memanggil review-service langsung dari browser.
     # Header CORS ditambahkan hanya untuk origin yang diizinkan.
     @app.after_request
     def add_cors_headers(response):
         origin = request.headers.get("Origin")
 
-        if origin and origin.rstrip("/") in allowed_origins:
+        if origin and is_allowed_origin(origin.rstrip("/")):
             response.headers["Access-Control-Allow-Origin"] = origin
             response.headers["Access-Control-Allow-Methods"] = (
                 "GET, POST, PUT, PATCH, DELETE, OPTIONS"

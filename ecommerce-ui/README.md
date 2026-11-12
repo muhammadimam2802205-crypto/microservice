@@ -63,7 +63,7 @@ src/
 - **Tahap 4:** CORS cart-service dan review-service diaktifkan untuk origin frontend.
 - **Tahap 5:** integrasi order-service: checkout dari keranjang, daftar pesanan dengan filter status, detail pesanan, dan pembayaran. CORS order-service diaktifkan untuk origin frontend.
 
-Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. Ubah lewat `CORS_ALLOWED_ORIGINS` (dipisahkan koma) di masing-masing service bila frontend dijalankan dari host/port lain.
+Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. Untuk pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan; origin lain dapat ditambahkan lewat `CORS_ALLOWED_ORIGINS` (dipisahkan koma) di masing-masing service. Vite dikonfigurasi `strictPort: true` agar tidak berpindah port diam-diam.
 
 ## Environment variable
 

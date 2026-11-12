@@ -7,5 +7,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Jangan pindah port diam-diam: origin CORS dan URL demo jadi membingungkan.
+    strictPort: true,
   },
 })
