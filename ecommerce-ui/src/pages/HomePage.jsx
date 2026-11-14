@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import HomeBanner from '../components/product/HomeBanner'
 import CategoryBar from '../components/product/CategoryBar'
 import ProductGrid from '../components/product/ProductGrid'
@@ -10,12 +11,26 @@ import { getProducts, getProductReviews } from '../services/api'
 const SKELETON_COUNT = 8
 
 export default function HomePage() {
+  const location = useLocation()
   const [products, setProducts] = useState([])
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState(null)
   const [ratings, setRatings] = useState({})
   const [ratingsLoading, setRatingsLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (location.hash !== '#produk') return undefined
+
+    const timer = window.setTimeout(() => {
+      document.getElementById('produk')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    }, 0)
+
+    return () => window.clearTimeout(timer)
+  }, [location.hash])
 
   useEffect(() => {
     let ignore = false

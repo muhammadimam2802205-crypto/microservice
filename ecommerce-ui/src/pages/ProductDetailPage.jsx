@@ -154,6 +154,7 @@ export default function ProductDetailPage() {
             </div>
 
             <div className="product-detail__info">
+              <p className="eyebrow">Produk</p>
               <h1 className="product-detail__name">{product.name}</h1>
 
               <div className="product-detail__rating">
@@ -173,7 +174,11 @@ export default function ProductDetailPage() {
 
               <p className="product-detail__price">{formatRupiah(product.price)}</p>
 
-              <p className="product-detail__stock">
+              <p
+                className={`product-detail__stock${
+                  inStock ? '' : ' product-detail__stock--empty'
+                }`}
+              >
                 Stok tersedia: <strong>{stock}</strong>
               </p>
 

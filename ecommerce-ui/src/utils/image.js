@@ -53,3 +53,4 @@ export function getInitials(name) {
     })
     .join('')
 }
+

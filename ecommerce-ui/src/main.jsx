@@ -7,9 +7,9 @@ import { CartProvider } from './context/CartContext'
 import './styles/tokens.css'
 import './styles/global.css'
 import './styles/layout.css'
+import './styles/home.css'
 import './styles/catalog.css'
 import './styles/cart.css'
-import './styles/orders.css'
 import './styles/review.css'
 
 createRoot(document.getElementById('root')).render(

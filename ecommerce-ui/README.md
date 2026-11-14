@@ -21,21 +21,26 @@ dioverride lewat `.env` berdasarkan `.env.example`.
 |---|---|
 | `/` | Beranda / daftar produk |
 | `/products/:id` | Detail produk dan ulasan |
-| `/cart` | Keranjang user aktif dan tombol checkout |
-| `/orders` | Daftar pesanan user aktif (filter status) |
-| `/orders/:id` | Detail pesanan dan pembayaran |
+| `/cart` | Keranjang user aktif (lanjut belanja, kosongkan keranjang) |
 | `*` | Halaman tidak ditemukan |
 
-## Alur checkout
+## Order-service
 
-1. Keranjang berisi produk → tombol **Buat pesanan** memanggil `POST /orders` di order-service.
-2. order-service menyalin isi keranjang menjadi snapshot pesanan lalu mengosongkan keranjang
-   (best effort).
-3. UI memuat ulang keranjang, lalu membuka halaman detail pesanan yang baru dibuat.
-4. Pesanan `PENDING` dapat dibayar dari daftar atau halaman detail (`PATCH /orders/{id}/pay`).
+UI **tidak** memakai order-service. Halaman pesanan sudah dihapus; keranjang hanya menyediakan
+**Lanjut belanja** dan **Kosongkan keranjang**.
 
-Kegagalan checkout (keranjang kosong, stok kurang, atau service pendukung mati) ditampilkan apa
-adanya dari pesan order-service.
+Pembuatan, daftar, detail, dan pembayaran pesanan tetap tersedia lewat API order-service dan
+dapat didemokan dengan `curl`/Postman:
+
+| Endpoint | Fungsi |
+|---|---|
+| `POST /orders` | Membuat pesanan dari isi keranjang |
+| `GET /orders/user/{userId}` | Daftar pesanan user (filter `?status=PENDING\|PAID`) |
+| `GET /orders/{id}` | Detail pesanan |
+| `PATCH /orders/{id}/pay` | Membayar pesanan `PENDING` |
+
+`POST /orders` menyalin isi keranjang menjadi snapshot pesanan lalu mengosongkan keranjang
+(best effort).
 
 ## Struktur
 
@@ -44,14 +49,14 @@ src/
 ├── components/
 │   ├── cart/       # ringkasan keranjang, quantity stepper
 │   ├── common/     # komponen UI yang dipakai lintas halaman
-│   ├── layout/     # Layout, Header, UserSelector, CartBadge
+│   ├── layout/     # Layout, Header, Footer, UserSelector, CartBadge
 │   ├── product/    # kartu, grid, gambar, rating produk
 │   └── review/     # form review
 ├── config/         # konstanta rute dan data demo
 ├── context/        # UserContext (pemilih User 1–5) dan CartContext
-├── pages/          # satu file per route (termasuk OrdersPage, OrderDetailPage)
-├── services/       # base URL dan endpoint tiap microservice
-├── styles/         # token desain, global, layout, katalog, keranjang, pesanan
+├── pages/          # satu file per route (beranda, detail produk, keranjang)
+├── services/       # base URL dan endpoint product/cart/review
+├── styles/         # token desain, global, layout, beranda, katalog, keranjang, ulasan
 └── utils/          # format Rupiah/tanggal dan konversi gambar
 ```
 
@@ -61,7 +66,9 @@ src/
 - **Tahap 2:** beranda (banner, label Semua Produk, grid produk dengan gambar/placeholder, harga, rating, stok) dan detail produk (dua kolom, informasi, daftar ulasan). Rating dan ulasan diambil dari review-service.
 - **Tahap 3:** tambah ke keranjang dengan quantity stepper, badge keranjang dari `total_quantity`, halaman keranjang (ubah jumlah, hapus item, kosongkan, total), dan form review.
 - **Tahap 4:** CORS cart-service dan review-service diaktifkan untuk origin frontend.
-- **Tahap 5:** integrasi order-service: checkout dari keranjang, daftar pesanan dengan filter status, detail pesanan, dan pembayaran. CORS order-service diaktifkan untuk origin frontend.
+- **Tahap 5:** integrasi order-service di UI: daftar pesanan dengan filter status, detail pesanan, dan pembayaran.
+- **Tahap 6:** penyederhanaan halaman keranjang (hanya lanjut belanja dan kosongkan keranjang), penambahan footer, serta penghapusan section rekomendasi dan promo.
+- **Tahap 7:** penghapusan halaman pesanan dari UI. Order-service tetap tersedia dan didemokan lewat API.
 
 Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. Untuk pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan; origin lain dapat ditambahkan lewat `CORS_ALLOWED_ORIGINS` (dipisahkan koma) di masing-masing service. Vite dikonfigurasi `strictPort: true` agar tidak berpindah port diam-diam.
 
@@ -72,4 +79,3 @@ Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1
 | `VITE_PRODUCT_API_URL` | `http://localhost:3000` | product-service |
 | `VITE_CART_API_URL` | `http://localhost:3001` | cart-service |
 | `VITE_REVIEW_API_URL` | `http://localhost:3002` | review-service |
-| `VITE_ORDER_API_URL` | `http://localhost:3003` | order-service |

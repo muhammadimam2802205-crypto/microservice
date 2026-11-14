@@ -2,55 +2,59 @@
 .quantity-stepper {
   display: inline-flex;
   align-items: center;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
   overflow: hidden;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
 }
 
 .quantity-stepper__btn {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border: 0;
   background-color: transparent;
   color: var(--color-text);
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   line-height: 1;
-  cursor: pointer;
   transition: background-color var(--transition), color var(--transition);
 }
 
 .quantity-stepper__btn:hover:not(:disabled) {
-  background-color: var(--color-primary-soft);
-  color: var(--color-primary-dark);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-dark);
 }
 
 .quantity-stepper__btn:disabled {
-  color: #c1c5cc;
+  color: #c9bcaa;
   cursor: not-allowed;
 }
 
 .quantity-stepper__value {
-  min-width: 40px;
+  min-width: 34px;
   text-align: center;
+  font-size: 0.85rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
-/* Panel tambah ke keranjang di detail produk */
+/* Add-to-cart panel on product detail */
 .buy-panel {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding-top: 8px;
+  margin-top: 8px;
 }
 
-/* Halaman keranjang */
+.buy-panel .btn {
+  flex: 1 1 220px;
+}
+
+/* Cart page */
 .cart-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-columns: minmax(0, 1fr) 336px;
   align-items: start;
   gap: 24px;
 }
@@ -64,21 +68,22 @@
 }
 
 .cart-alert {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 
 .cart-item {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto 110px auto;
+  grid-template-columns: 82px minmax(0, 1fr) auto 104px auto;
   align-items: center;
-  gap: 16px;
-  padding: 16px;
+  gap: 18px;
+  padding: 14px;
 }
 
 .cart-item__media {
-  width: 72px;
-  height: 72px;
+  width: 82px;
+  height: 82px;
   overflow: hidden;
+  background-color: var(--color-surface-muted);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
 }
@@ -88,7 +93,7 @@
 }
 
 .cart-item__media .product-image__initials {
-  font-size: 1rem;
+  font-size: 0.95rem;
 }
 
 .cart-item__media .product-image__hint {
@@ -98,22 +103,25 @@
 .cart-item__info {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
 }
 
 .cart-item__name {
-  font-weight: 600;
+  font-size: 0.94rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
 .cart-item__name:hover {
-  color: var(--color-primary);
+  color: var(--color-accent);
+  opacity: 1;
 }
 
 .cart-item__price {
-  font-size: var(--text-sm);
+  font-size: 0.76rem;
   color: var(--color-muted);
 }
 
@@ -126,27 +134,36 @@
 }
 
 .cart-item__subtotal-label {
-  font-size: 0.75rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--color-muted);
 }
 
-.cart-item__remove {
-  padding: 8px 12px;
-  font-size: var(--text-sm);
+.cart-item__subtotal strong {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Ringkasan */
+.cart-item__remove {
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 0.72rem;
+}
+
+/* Summary */
 .cart-summary {
   position: sticky;
   top: calc(var(--header-height) + 24px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 20px;
+  gap: 14px;
+  padding: 24px;
+  background-color: var(--color-surface-muted);
 }
 
 .cart-summary__title {
-  font-size: var(--text-lg);
+  font-size: 1.08rem;
 }
 
 .cart-summary__row {
@@ -154,23 +171,28 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  font-size: var(--text-sm);
+  font-size: 0.82rem;
   color: var(--color-muted);
 }
 
 .cart-summary__row--total {
-  padding-top: 12px;
+  padding-top: 16px;
   border-top: 1px solid var(--color-border);
-  font-size: var(--text-base);
+  font-size: 0.82rem;
   color: var(--color-text);
 }
 
 .cart-summary__row--total strong {
-  font-size: 1.25rem;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
 }
 
 .cart-summary__note {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
+  line-height: 1.7;
 }
 
 .cart-summary__actions {
@@ -179,25 +201,29 @@
   gap: 8px;
 }
 
-/* Skeleton keranjang */
+.cart-summary__actions .btn {
+  width: 100%;
+}
+
+/* Cart skeleton */
 .cart-skeleton {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 16px;
+  padding: 14px;
 }
 
 .skeleton--cart-media {
-  width: 72px;
-  height: 72px;
+  width: 82px;
+  height: 82px;
   flex-shrink: 0;
 }
 
 .cart-skeleton__lines {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 10px;
-  flex: 1;
 }
 
 @media (max-width: 1024px) {
@@ -212,15 +238,15 @@
 
 @media (max-width: 768px) {
   .cart-item {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 68px minmax(0, 1fr);
     align-items: start;
-    gap: 12px;
+    gap: 10px 14px;
   }
 
   .cart-item__media {
     grid-row: 1 / span 2;
-    width: 64px;
-    height: 64px;
+    width: 68px;
+    height: 68px;
   }
 
   .cart-item__quantity,

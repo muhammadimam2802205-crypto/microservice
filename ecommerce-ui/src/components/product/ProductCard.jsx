@@ -5,7 +5,10 @@ import { formatRupiah } from '../../utils/format'
 
 export default function ProductCard({ product, ratingEntry, ratingsLoading }) {
   const summary = ratingEntry?.summary
-  const showRating = !ratingsLoading && ratingEntry?.status === 'ready' && summary?.total_reviews > 0
+  const showRating =
+    !ratingsLoading && ratingEntry?.status === 'ready' && summary?.total_reviews > 0
+  const stock = Number(product.stock) || 0
+  const lowStock = stock > 0 && stock <= 5
 
   let ratingNode
 
@@ -31,7 +34,15 @@ export default function ProductCard({ product, ratingEntry, ratingsLoading }) {
 
         <div className="product-card__footer">
           <span className="product-card__price">{formatRupiah(product.price)}</span>
-          <span className="product-card__stock">Stok {product.stock}</span>
+          <span
+            className={
+              lowStock
+                ? 'product-card__stock product-card__stock--low'
+                : 'product-card__stock'
+            }
+          >
+            {stock === 0 ? 'Stok habis' : `Stok ${stock}`}
+          </span>
         </div>
       </div>
     </Link>

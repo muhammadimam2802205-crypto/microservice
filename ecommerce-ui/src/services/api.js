@@ -8,7 +8,6 @@ export const API_BASE = {
   products: env.VITE_PRODUCT_API_URL ?? 'http://localhost:3000',
   carts: env.VITE_CART_API_URL ?? 'http://localhost:3001',
   reviews: env.VITE_REVIEW_API_URL ?? 'http://localhost:3002',
-  orders: env.VITE_ORDER_API_URL ?? 'http://localhost:3003',
 }
 
 export const ENDPOINTS = {
@@ -19,13 +18,6 @@ export const ENDPOINTS = {
   cartItem: (itemId) => `${API_BASE.carts}/carts/items/${itemId}`,
   reviewsByProduct: (productId) => `${API_BASE.reviews}/reviews/product/${productId}`,
   reviews: () => `${API_BASE.reviews}/reviews`,
-  orders: () => `${API_BASE.orders}/orders`,
-  ordersByUser: (userId, status) => {
-    const query = status ? `?status=${encodeURIComponent(status)}` : ''
-    return `${API_BASE.orders}/orders/user/${userId}${query}`
-  },
-  order: (id) => `${API_BASE.orders}/orders/${id}`,
-  payOrder: (id) => `${API_BASE.orders}/orders/${id}/pay`,
 }
 
 export class ApiError extends Error {
@@ -137,30 +129,4 @@ export async function createReview({ productId, userId, rating, comment }) {
       comment,
     }),
   })
-}
-
-/** Checkout seluruh isi keranjang user menjadi satu pesanan. */
-export async function checkoutOrder(userId) {
-  const body = await request(ENDPOINTS.orders(), {
-    method: 'POST',
-    body: JSON.stringify({ user_id: userId }),
-  })
-  return body?.data ?? null
-}
-
-/** Daftar pesanan milik user, terbaru di atas; `status` opsional (PENDING/PAID). */
-export async function getOrders(userId, status) {
-  const body = await request(ENDPOINTS.ordersByUser(userId, status))
-  return Array.isArray(body?.data) ? body.data : []
-}
-
-export async function getOrder(id) {
-  const body = await request(ENDPOINTS.order(id))
-  return body?.data ?? null
-}
-
-/** Membayar pesanan PENDING; order-service membalas 409 bila status sudah PAID. */
-export async function payOrder(id) {
-  const body = await request(ENDPOINTS.payOrder(id), { method: 'PATCH' })
-  return body?.data ?? null
 }

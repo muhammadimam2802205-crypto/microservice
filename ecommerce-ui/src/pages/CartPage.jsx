@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import ProductImage from '../components/product/ProductImage'
 import QuantityStepper from '../components/cart/QuantityStepper'
 import CartSummary from '../components/cart/CartSummary'
@@ -7,14 +7,13 @@ import EmptyState from '../components/common/EmptyState'
 import ErrorState from '../components/common/ErrorState'
 import { useCart } from '../context/CartContext'
 import { useUser } from '../context/UserContext'
-import { checkoutOrder, getProduct } from '../services/api'
+import { getProduct } from '../services/api'
 import { formatRupiah } from '../utils/format'
 
 const SKELETON_ROWS = 3
 
 export default function CartPage() {
   const { userId } = useUser()
-  const navigate = useNavigate()
   const {
     cart,
     status,
@@ -29,7 +28,6 @@ export default function CartPage() {
   const [productsLoading, setProductsLoading] = useState(true)
   const [pendingItem, setPendingItem] = useState(null)
   const [clearing, setClearing] = useState(false)
-  const [checkingOut, setCheckingOut] = useState(false)
   const [actionError, setActionError] = useState(null)
 
   const productKey = cart.items.map((item) => item.product_id).join(',')
@@ -109,33 +107,6 @@ export default function CartPage() {
       setActionError(requestError.message)
     } finally {
       setClearing(false)
-    }
-  }
-
-  async function handleCheckout() {
-    setActionError(null)
-    setCheckingOut(true)
-
-    try {
-      const order = await checkoutOrder(userId)
-
-      // order-service mengosongkan keranjang sebagai best effort; muat ulang
-      // agar badge dan isi keranjang mencerminkan kondisi sebenarnya.
-      // Kegagalan refresh tidak boleh menyembunyikan pesanan yang sudah dibuat.
-      try {
-        await refresh()
-      } catch {
-        // Abaikan: halaman pesanan tetap dibuka dan keranjang dimuat ulang
-        // saat navigasi berikutnya.
-      }
-
-      navigate(`/orders/${order.id}`, {
-        state: { message: 'Pesanan berhasil dibuat.' },
-      })
-    } catch (requestError) {
-      setActionError(requestError.message)
-    } finally {
-      setCheckingOut(false)
     }
   }
 
@@ -237,7 +208,7 @@ export default function CartPage() {
                       <QuantityStepper
                         value={item.quantity}
                         onChange={(next) => handleQuantityChange(item, next)}
-                        disabled={isPending || checkingOut}
+                        disabled={isPending}
                         max={product ? Number(product.stock) : undefined}
                         label="jumlah item"
                       />
@@ -254,7 +225,7 @@ export default function CartPage() {
                       className="btn btn--secondary cart-item__remove"
                       type="button"
                       onClick={() => handleRemove(item)}
-                      disabled={isPending || checkingOut}
+                      disabled={isPending}
                       aria-label={`Hapus ${productName} dari keranjang`}
                     >
                       Hapus
@@ -270,8 +241,6 @@ export default function CartPage() {
               onClear={handleClear}
               clearing={clearing}
               clearDisabled={cart.items.length === 0}
-              onCheckout={handleCheckout}
-              checkingOut={checkingOut}
             />
           </div>
         )}

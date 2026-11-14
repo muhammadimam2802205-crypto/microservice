@@ -16,12 +16,7 @@ daftar pesanan per user (dengan filter status), dan pembayaran pesanan. Service 
 apa adanya sesuai kontrak yang sudah ada dan **tidak diubah perilakunya**.
 
 Selain itu tersedia **`ecommerce-ui`** (React + Vite) sebagai frontend demo opsional yang
-memakai katalog, keranjang, ulasan, dan pesanan secara langsung tanpa API Gateway.
-
-> **Untuk presentasi/demo:** lihat **[`DEMO.md`](DEMO.md)** — panduan langkah demi langkah
-> menjelaskan arsitektur, folder/file, alur kode, skenario demo, error, dan troubleshooting.
-> Untuk materi slide dan naskah bicara, lihat **[`PRESENTASI.md`](PRESENTASI.md)**.
-> Untuk skrip kata demi kata yang siap dibaca, lihat **[`SKRIP_PRESENTASI.md`](SKRIP_PRESENTASI.md)**.
+memakai katalog, keranjang, dan ulasan secara langsung tanpa API Gateway.
 
 ---
 </div>
@@ -167,8 +162,9 @@ ulang dari `database/init.sql` saat product-db dibuat ulang), dan review.
 
 ### 2.6 Frontend ecommerce-ui (opsional)
 
-`ecommerce-ui/` adalah frontend React + Vite yang memakai keempat service secara langsung.
-Frontend tidak dijalankan oleh compose; jalankan setelah backend siap:
+`ecommerce-ui/` adalah frontend React + Vite yang memakai product-service, cart-service, dan
+review-service secara langsung. Frontend tidak dijalankan oleh compose; jalankan setelah backend
+siap:
 
 ```bash
 cd ecommerce-ui
@@ -176,9 +172,10 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
-Halaman yang tersedia: katalog, detail produk + ulasan, keranjang, daftar pesanan dengan filter
-status, dan detail/pembayaran pesanan. Base URL service dapat dioverride lewat `.env`
-(lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di `ecommerce-ui/README.md`.
+Halaman yang tersedia: katalog, detail produk + ulasan, dan keranjang. Order-service tidak dipakai
+dari UI; endpoint pesanan (`POST /orders`, daftar, detail, bayar) didemokan lewat curl/Postman.
+Base URL service dapat dioverride lewat `.env` (lihat `ecommerce-ui/.env.example`). Detail alur dan
+struktur ada di `ecommerce-ui/README.md`.
 
 CORS untuk origin Vite sudah aktif di `cart-service`, `review-service`, dan `order-service`
 lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu. Untuk
@@ -495,9 +492,6 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 mi-pdsku/
 ├── docker-compose.yml          # orkestrasi 4 service + 4 database
 ├── README.md                   # dokumentasi proyek
-├── DEMO.md                     # panduan demo: arsitektur, folder, alur, skenario
-├── PRESENTASI.md               # materi slide, naskah bicara, demo, dan Q&A
-├── SKRIP_PRESENTASI.md         # skrip presentasi kata demi kata + penjelasan kode
 ├── database/
 │   ├── init.sql                # skema + data awal product-db
 │   └── product-images.sql      # UPDATE gambar produk (dijalankan setelah init.sql)
@@ -509,9 +503,9 @@ mi-pdsku/
 │   ├── src/
 │   │   ├── components/         # cart, common, layout, product, review
 │   │   ├── context/            # UserContext, CartContext
-│   │   ├── pages/              # Home, ProductDetail, Cart, Orders, OrderDetail
-│   │   ├── services/           # endpoint product/cart/review/order
-│   │   └── styles/             # token, global, layout, katalog, keranjang, pesanan
+│   │   ├── pages/              # Home, ProductDetail, Cart
+│   │   ├── services/           # endpoint product/cart/review
+│   │   └── styles/             # token, global, layout, beranda, katalog, keranjang, ulasan
 │   └── README.md
 ├── product-service/            # Node.js/Express  — :3000
 │   ├── Dockerfile, .dockerignore
