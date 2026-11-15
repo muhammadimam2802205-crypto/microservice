@@ -20,12 +20,12 @@ export default function Footer() {
             </Link>
             <p className="site-footer__description">
               Toko elektronik demo dengan alur belanja terpadu. Produk, ulasan,
-              dan keranjang diambil langsung dari layanan microservice yang
-              berjalan di belakang aplikasi ini.
+              keranjang, dan pesanan diambil langsung dari layanan microservice
+              yang berjalan di belakang aplikasi ini.
             </p>
             <p className="site-footer__note">
               Antarmuka ini disiapkan untuk demonstrasi product-service,
-              review-service, dan cart-service.
+              review-service, cart-service, dan order-service.
             </p>
           </div>
 
@@ -60,13 +60,16 @@ export default function Footer() {
               <li>
                 <Link to="/cart">Keranjang</Link>
               </li>
+              <li>
+                <Link to="/orders">Pesanan</Link>
+              </li>
             </ul>
           </div>
         </div>
 
         <div className="site-footer__bottom">
           <span>© 2026 MIMO. Demo microservices.</span>
-          <span>Product · Review · Cart</span>
+          <span>Product · Review · Cart · Order</span>
         </div>
       </div>
     </footer>

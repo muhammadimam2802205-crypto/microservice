@@ -32,6 +32,14 @@ export default function Header() {
           <Link className="site-nav__link site-nav__link--catalog" to="/#produk">
             Katalog
           </Link>
+          <NavLink
+            className={({ isActive }) =>
+              `site-nav__link site-nav__link--orders${isActive ? ' site-nav__link--active' : ''}`
+            }
+            to="/orders"
+          >
+            Pesanan
+          </NavLink>
         </nav>
 
         <div className="site-header__actions">

@@ -27,7 +27,7 @@ memakai katalog, keranjang, dan ulasan secara langsung tanpa API Gateway.
 
 ```
                           ┌──────────────────────┐
-   Client (curl/Postman)  │   order-service      │  :3003  (Laravel 13 / PHP 8.4)
+   Client (UI/curl)       │   order-service      │  :3003  (Laravel 13 / PHP 8.4)
    ──────────────────────▶│                      │
                           │  Controller ─▶ Service ─▶ Client HTTP
                           └───────┬──────────┬───┴──────────┬─────────────┐
@@ -172,10 +172,10 @@ npm install
 npm run dev      # http://localhost:5173
 ```
 
-Halaman yang tersedia: katalog, detail produk + ulasan, dan keranjang. Order-service tidak dipakai
-dari UI; endpoint pesanan (`POST /orders`, daftar, detail, bayar) didemokan lewat curl/Postman.
-Base URL service dapat dioverride lewat `.env` (lihat `ecommerce-ui/.env.example`). Detail alur dan
-struktur ada di `ecommerce-ui/README.md`.
+Halaman yang tersedia: katalog, detail produk + ulasan, keranjang, daftar pesanan, dan detail
+pesanan. Checkout di halaman keranjang memanggil `POST /orders`, lalu pesanan dapat dibayar dan
+dipantau dari halaman **Pesanan**. Base URL service dapat dioverride lewat `.env`
+(lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di `ecommerce-ui/README.md`.
 
 CORS untuk origin Vite sudah aktif di `cart-service`, `review-service`, dan `order-service`
 lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu. Untuk

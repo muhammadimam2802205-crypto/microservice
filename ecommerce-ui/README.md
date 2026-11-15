@@ -21,26 +21,24 @@ dioverride lewat `.env` berdasarkan `.env.example`.
 |---|---|
 | `/` | Beranda / daftar produk |
 | `/products/:id` | Detail produk dan ulasan |
-| `/cart` | Keranjang user aktif (lanjut belanja, kosongkan keranjang) |
+| `/cart` | Keranjang user aktif (checkout, lanjut belanja, kosongkan keranjang) |
+| `/orders` | Daftar pesanan user aktif dengan filter status |
+| `/orders/:id` | Detail pesanan dan pembayaran |
 | `*` | Halaman tidak ditemukan |
 
 ## Order-service
 
-UI **tidak** memakai order-service. Halaman pesanan sudah dihapus; keranjang hanya menyediakan
-**Lanjut belanja** dan **Kosongkan keranjang**.
+UI terhubung ke order-service untuk alur pesanan lengkap:
 
-Pembuatan, daftar, detail, dan pembayaran pesanan tetap tersedia lewat API order-service dan
-dapat didemokan dengan `curl`/Postman:
-
-| Endpoint | Fungsi |
+| Aksi UI | Endpoint |
 |---|---|
-| `POST /orders` | Membuat pesanan dari isi keranjang |
-| `GET /orders/user/{userId}` | Daftar pesanan user (filter `?status=PENDING\|PAID`) |
-| `GET /orders/{id}` | Detail pesanan |
-| `PATCH /orders/{id}/pay` | Membayar pesanan `PENDING` |
+| **Buat pesanan** di halaman keranjang | `POST /orders` |
+| Halaman **Pesanan** | `GET /orders/user/{userId}` (filter `?status=PENDING\|PAID`) |
+| Halaman detail pesanan | `GET /orders/{id}` |
+| Tombol **Bayar** / **Bayar sekarang** | `PATCH /orders/{id}/pay` |
 
 `POST /orders` menyalin isi keranjang menjadi snapshot pesanan lalu mengosongkan keranjang
-(best effort).
+(best effort). Setelah checkout, UI membuka detail pesanan dan menyegarkan badge keranjang.
 
 ## Struktur
 
@@ -54,9 +52,9 @@ src/
 │   └── review/     # form review
 ├── config/         # konstanta rute dan data demo
 ├── context/        # UserContext (pemilih User 1–5) dan CartContext
-├── pages/          # satu file per route (beranda, detail produk, keranjang)
-├── services/       # base URL dan endpoint product/cart/review
-├── styles/         # token desain, global, layout, beranda, katalog, keranjang, ulasan
+├── pages/          # satu file per route (beranda, detail produk, keranjang, pesanan)
+├── services/       # base URL dan endpoint product/cart/review/order
+├── styles/         # token desain, global, layout, beranda, katalog, keranjang, pesanan, ulasan
 └── utils/          # format Rupiah/tanggal dan konversi gambar
 ```
 
@@ -69,6 +67,7 @@ src/
 - **Tahap 5:** integrasi order-service di UI: daftar pesanan dengan filter status, detail pesanan, dan pembayaran.
 - **Tahap 6:** penyederhanaan halaman keranjang (hanya lanjut belanja dan kosongkan keranjang), penambahan footer, serta penghapusan section rekomendasi dan promo.
 - **Tahap 7:** penghapusan halaman pesanan dari UI. Order-service tetap tersedia dan didemokan lewat API.
+- **Tahap 8:** integrasi kembali order-service ke UI: tombol **Buat pesanan** di keranjang, halaman daftar pesanan dengan filter status, detail pesanan, dan pembayaran `PENDING` → `PAID`.
 
 Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. Untuk pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan; origin lain dapat ditambahkan lewat `CORS_ALLOWED_ORIGINS` (dipisahkan koma) di masing-masing service. Vite dikonfigurasi `strictPort: true` agar tidak berpindah port diam-diam.
 
@@ -79,3 +78,4 @@ Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1
 | `VITE_PRODUCT_API_URL` | `http://localhost:3000` | product-service |
 | `VITE_CART_API_URL` | `http://localhost:3001` | cart-service |
 | `VITE_REVIEW_API_URL` | `http://localhost:3002` | review-service |
+| `VITE_ORDER_API_URL` | `http://localhost:3003` | order-service |

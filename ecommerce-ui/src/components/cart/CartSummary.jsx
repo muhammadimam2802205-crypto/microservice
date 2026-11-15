@@ -7,7 +7,11 @@ export default function CartSummary({
   onClear,
   clearing,
   clearDisabled,
+  onCheckout,
+  checkingOut,
 }) {
+  const busy = clearing || checkingOut
+
   return (
     <aside className="cart-summary card" aria-label="Ringkasan keranjang">
       <h2 className="cart-summary__title">Ringkasan</h2>
@@ -23,18 +27,27 @@ export default function CartSummary({
       </div>
 
       <p className="cart-summary__note muted">
-        Total mengikuti harga produk saat ini.
+        Buat pesanan untuk menyimpan isi keranjang. Setelah pesanan dibuat,
+        keranjang otomatis dikosongkan.
       </p>
 
       <div className="cart-summary__actions">
-        <Link className="btn btn--primary" to="/">
+        <button
+          className="btn btn--primary"
+          type="button"
+          onClick={onCheckout}
+          disabled={clearDisabled || busy}
+        >
+          {checkingOut ? 'Memproses pesanan…' : 'Buat pesanan'}
+        </button>
+        <Link className="btn btn--secondary" to="/">
           Lanjut belanja
         </Link>
         <button
           className="btn btn--danger"
           type="button"
           onClick={onClear}
-          disabled={clearDisabled || clearing}
+          disabled={clearDisabled || busy}
         >
           {clearing ? 'Mengosongkan…' : 'Kosongkan keranjang'}
         </button>

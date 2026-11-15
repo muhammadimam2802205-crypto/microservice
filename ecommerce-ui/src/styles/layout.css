@@ -379,3 +379,27 @@
     padding: 5px 8px;
   }
 }
+
+/* Layar sangat sempit: pertahankan Beranda + Pesanan agar navbar tidak meluber. */
+@media (max-width: 380px) {
+  .site-header__inner {
+    gap: 6px;
+  }
+
+  .site-nav {
+    gap: 8px;
+  }
+
+  .site-nav__link--catalog {
+    display: none;
+  }
+
+  .user-selector__select {
+    min-width: 66px;
+    padding-inline: 8px 22px;
+  }
+
+  .user-selector__chevron {
+    right: 7px;
+  }
+}

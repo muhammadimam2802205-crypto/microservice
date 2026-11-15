@@ -37,3 +37,22 @@ export function formatDate(isoDate) {
     year: 'numeric',
   }).format(date)
 }
+
+export function formatDateTime(isoDate) {
+  if (!isoDate) {
+    return '-'
+  }
+
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) {
+    return '-'
+  }
+
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
