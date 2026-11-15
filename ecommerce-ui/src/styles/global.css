@@ -99,14 +99,14 @@ button {
 }
 
 .page {
-  padding-block: 40px 88px;
+  padding-block: 28px 72px;
 }
 
 .page__header {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 36px;
+  margin-bottom: 32px;
 }
 
 .page__header h1 {
@@ -117,9 +117,9 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.17em;
   text-transform: uppercase;
   color: var(--color-accent);
 }
@@ -271,10 +271,10 @@ button {
 
 @media (max-width: 560px) {
   .page {
-    padding-block: 28px 64px;
+    padding-block: 20px 56px;
   }
 
   .page__header {
-    margin-bottom: 26px;
+    margin-bottom: 24px;
   }
 }

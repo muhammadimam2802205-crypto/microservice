@@ -9,14 +9,14 @@ export default function Footer() {
         <div className="site-footer__grid">
           <div className="site-footer__brand">
             <h2 className="site-footer__title">About</h2>
-            <Link className="brand" to="/" aria-label="mi-pdsku, kembali ke beranda">
+            <Link className="brand" to="/" aria-label="MIMO, kembali ke beranda">
               <span className="brand__mark" aria-hidden="true">
                 <span className="brand__cell" />
                 <span className="brand__cell brand__cell--soft" />
                 <span className="brand__cell brand__cell--soft" />
                 <span className="brand__cell" />
               </span>
-              <span className="brand__name">mi-pdsku</span>
+              <span className="brand__name">MIMO</span>
             </Link>
             <p className="site-footer__description">
               Toko elektronik demo dengan alur belanja terpadu. Produk, ulasan,
@@ -65,7 +65,7 @@ export default function Footer() {
         </div>
 
         <div className="site-footer__bottom">
-          <span>© 2026 mi-pdsku. Demo microservices.</span>
+          <span>© 2026 MIMO. Demo microservices.</span>
           <span>Product · Review · Cart</span>
         </div>
       </div>

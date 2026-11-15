@@ -228,7 +228,7 @@ export default function ProductDetailPage() {
           <div className="reviews__header">
             <h2 id="reviews-title">Ulasan</h2>
             {hasSummary && (
-              <p className="reviews__summary">
+              <div className="reviews__summary">
                 <StarRating
                   value={summary.average_rating}
                   total={summary.total_reviews}
@@ -238,7 +238,7 @@ export default function ProductDetailPage() {
                   {summary.total_reviews} ulasan · rata-rata{' '}
                   {formatRating(summary.average_rating)} dari 5
                 </span>
-              </p>
+              </div>
             )}
           </div>
 

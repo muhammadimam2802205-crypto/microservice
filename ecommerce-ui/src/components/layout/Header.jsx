@@ -9,7 +9,7 @@ export default function Header() {
   return (
     <header className="site-header">
       <div className="container site-header__inner">
-        <Link className="brand" to="/" aria-label="MIMOmbali ke beranda">
+        <Link className="brand" to="/" aria-label="MIMO, kembali ke beranda">
           <span className="brand__mark" aria-hidden="true">
             <span className="brand__cell" />
             <span className="brand__cell brand__cell--soft" />

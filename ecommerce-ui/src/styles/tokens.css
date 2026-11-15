@@ -1,14 +1,14 @@
 :root {
-  /* Clean white base with warm neutral details. */
-  --color-bg: #ffffff;
+  /* Warm, editorial e-commerce base. */
+  --color-bg: #fbfaf7;
   --color-surface: #ffffff;
-  --color-surface-muted: #f7f5f1;
-  --color-muted-bg: #f1eee8;
-  --color-text: #1f1a15;
-  --color-muted: #78706a;
-  --color-subtle: #a39a91;
-  --color-border: #e9e4dc;
-  --color-border-strong: #d8d0c5;
+  --color-surface-muted: #f6f2ec;
+  --color-muted-bg: #f0ebe3;
+  --color-text: #211c17;
+  --color-muted: #7a7269;
+  --color-subtle: #a69c92;
+  --color-border: #e8e2d8;
+  --color-border-strong: #d7cec2;
   --color-inverse: #ffffff;
 
   /* Single accent. Used sparingly: focus, active nav, links, highlights. */
@@ -42,25 +42,24 @@
   --text-base: 1rem;
   --text-lg: 1.125rem;
   --text-xl: 1.5rem;
-  --text-2xl: 2.25rem;
-  --text-hero: clamp(2.15rem, 4.4vw, 4rem);
+  --text-2xl: 2.15rem;
 
   /* Layout */
-  --container: 1280px;
+  --container: 1240px;
   --gutter: 32px;
-  --header-height: 76px;
-  --section-space: 96px;
+  --header-height: 68px;
+  --section-space: 72px;
 
   /* Radius */
-  --radius-xs: 8px;
-  --radius-sm: 10px;
-  --radius: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
 
   /* Elevation */
   --shadow-sm: 0 1px 2px rgba(60, 42, 24, 0.05);
-  --shadow-md: 0 18px 44px rgba(60, 42, 24, 0.09);
+  --shadow-md: 0 18px 44px rgba(60, 42, 24, 0.08);
   --shadow-image: 0 28px 60px rgba(60, 42, 24, 0.12);
 
   --focus-ring: 0 0 0 3px rgba(180, 83, 42, 0.24);
@@ -70,13 +69,13 @@
 @media (max-width: 900px) {
   :root {
     --gutter: 22px;
-    --section-space: 68px;
+    --section-space: 56px;
   }
 }
 
 @media (max-width: 560px) {
   :root {
     --gutter: 16px;
-    --section-space: 56px;
+    --section-space: 48px;
   }
 }

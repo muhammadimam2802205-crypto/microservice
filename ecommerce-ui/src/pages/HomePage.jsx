@@ -87,9 +87,12 @@ export default function HomePage() {
 
         <section id="produk" className="catalog" aria-labelledby="catalog-title">
           <div className="catalog__header">
-            <div>
+            <div className="catalog__heading">
               <p className="eyebrow">Katalog</p>
               <h2 id="catalog-title">Semua Produk</h2>
+              <p className="catalog__subtitle">
+                Pilihan elektronik untuk kerja, hiburan, dan mobilitas harian.
+              </p>
             </div>
             {status === 'ready' && (
               <span className="catalog__count">{products.length} produk</span>

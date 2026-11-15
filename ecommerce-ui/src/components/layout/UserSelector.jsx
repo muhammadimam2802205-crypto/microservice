@@ -6,7 +6,7 @@ export default function UserSelector() {
 
   return (
     <div className="user-selector">
-      <label className="user-selector__label" htmlFor="demo-user">
+      <label className="visually-hidden" htmlFor="demo-user">
         Demo user
       </label>
       <div className="user-selector__control">

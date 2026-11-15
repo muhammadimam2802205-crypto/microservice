@@ -7,7 +7,7 @@ Tidak ada service (Docker) yang membaca folder ini saat berjalan.
 
 | Path | Isi | Ukuran |
 |---|---|---|
-| `processed/*.jpg` | Gambar **800×800 full color** JPEG kualitas ±85, nama `01-keyboard.jpg` s/d `10-powerbank.jpg` | ±50 KB |
+| `processed/*.jpg` | Gambar **800×800 full color** JPEG kualitas ±85–88, nama `01-keyboard.jpg` s/d `10-powerbank.jpg` | ±20–75 KB |
 
 Gambar mentah hasil unduhan **tidak disimpan di repo** karena hanya dipakai sekali saat
 menyiapkan gambar. Yang perlu dipertahankan cukup versi `processed/` dan SQL Base64-nya.
@@ -49,26 +49,28 @@ Yang benar-benar dipakai aplikasi hanyalah **`database/product-images.sql`**. Fo
 
 Semua gambar memakai **foto berwarna asli** (tanpa grayscale, sepia, atau desaturasi),
 lalu dinormalisasi ke kanvas 800×800 berlatar putih agar konsisten seperti foto produk studio.
+Foto yang latar studionya tidak pure white diangkat white point-nya ke putih. Beberapa foto
+produk dipotong dari latar aslinya (cutout) lalu ditempatkan pada kanvas putih dengan margin.
 Kredit foto:
 
 | File | Sumber | Lisensi |
 |---|---|---|
-| `01-keyboard.jpg` | [Wikimedia Commons — Keychron K4 mechanical keyboard](https://commons.wikimedia.org/wiki/File:Keychron_K4_mechanical_keyboard.jpg), oleh iMoD Official YouTube channel | CC BY 3.0 |
+| `01-keyboard.jpg` | [Unsplash — photo-1618384887929-16ec33fab9ef](https://unsplash.com/photos/1618384887929-16ec33fab9ef) | Unsplash License |
 | `02-mouse.jpg` | [Unsplash — photo-1527864550417-7fd91fc51a46](https://unsplash.com/photos/1527864550417-7fd91fc51a46) | Unsplash License |
 | `03-headset.jpg` | [Wikimedia Commons — PS4 Headset](https://commons.wikimedia.org/wiki/File:PS4-Headset.jpg), oleh Hama GmbH & Co KG | CC BY-SA 4.0 |
-| `04-monitor.jpg` | [Unsplash — photo-1527443224154-c4a3942d3acf](https://unsplash.com/photos/1527443224154-c4a3942d3acf) | Unsplash License |
+| `04-monitor.jpg` | [Wikimedia Commons — Dell Computer Monitor](https://commons.wikimedia.org/wiki/File:Dell_Computer_Monitor.png), oleh IT Photography | CC BY-SA 4.0 |
 | `05-laptop.jpg` | [Wikimedia Commons — HP Victus 15 gaming laptop side view](https://commons.wikimedia.org/wiki/File:HP_Victus_15_gaming_laptop_side_view.jpg), oleh Laziz940 | CC0 |
-| `06-smartphone.jpg` | [Wikimedia Commons — iPhone 7 Rose Gold, back (white BG shadow)](https://commons.wikimedia.org/wiki/File:IPhone_7_-_A1778_Rose_Gold_-_Back_(retouch)_(white_BG_shadow).jpg), oleh MacRepairDundee.co.uk | CC BY-SA 4.0 |
-| `07-tablet.jpg` | [Wikimedia Commons — iPad Pro 11 silver](https://commons.wikimedia.org/wiki/File:IPad_Pro_11_silver.jpg), oleh Peng Jiajie (彭家杰) | CC BY-SA 4.0 |
-| `08-smartwatch.jpg` | [Unsplash — photo-1546868871-7041f2a55e12](https://unsplash.com/photos/1546868871-7041f2a55e12) | Unsplash License |
+| `06-smartphone.jpg` | [Wikimedia Commons — Google Pixel 8 Rose rear](https://commons.wikimedia.org/wiki/File:Google_Pixel_8_Rose_rear.jpg), oleh IXTA9839 | CC BY-SA 4.0 |
+| `07-tablet.jpg` | [Wikimedia Commons — Samsung Galaxy Tab S9](https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_Tab_S9.png), oleh AnVuong1222004 (11) | CC BY-SA 4.0 |
+| `08-smartwatch.jpg` | [Pexels — Smartwatch on White Background](https://www.pexels.com/photo/close-up-of-an-apple-watch-on-white-background-14691505/), oleh Douglas Mendes | Pexels License |
 | `09-speaker.jpg` | [Wikimedia Commons — Beats Pill Portable Bluetooth Speaker](https://commons.wikimedia.org/wiki/File:Beats_By_Dr._Dre_Pill_Portable_Bluetooth_Speaker_Black_N2.jpg), oleh Beats | CC0 |
-| `10-powerbank.jpg` | [Wikimedia Commons — Portable power bank](https://commons.wikimedia.org/wiki/File:Portable_power_bank.jpg), oleh Santeri Viinamäki | CC BY-SA 4.0 |
+| `10-powerbank.jpg` | [Wikimedia Commons — 2023 Powerbank Anker Powercore 5000mAh](https://commons.wikimedia.org/wiki/File:2023_Powerbank_Anker_Powercore_5000mAh.jpg), oleh Jacek Halicki | CC BY-SA 4.0 |
 
 Aset visual UI (bukan data produk) berada di `ecommerce-ui/public/`:
 
 | File | Sumber | Lisensi |
 |---|---|---|
-| `hero-laptop.jpg` | [Unsplash — photo-1498050108023-c5249f4df085](https://unsplash.com/photos/1498050108023-c5249f4df085) | Unsplash License |
+| `hero-shop.jpg` | [Pexels — Close up of Technological Devices](https://www.pexels.com/photo/close-up-of-technological-devices-5948349/), oleh I'm Zion | Pexels License |
 
 ## Menggambar ulang `processed/` (opsional)
 

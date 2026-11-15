@@ -17,7 +17,6 @@ export default function CartBadge({ count = 0 }) {
         <circle cx="10" cy="20" r="1.5" />
         <circle cx="17" cy="20" r="1.5" />
       </svg>
-      <span className="cart-link__label">Keranjang</span>
       <span className="cart-link__badge" aria-hidden="true">
         {count}
       </span>
