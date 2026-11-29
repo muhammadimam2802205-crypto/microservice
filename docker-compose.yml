@@ -158,6 +158,38 @@ services:
       retries: 5
       timeout: 5s
 
+  # API Gateway (Node.js + Express) — satu pintu masuk untuk seluruh service.
+  gateway:
+    build:
+      context: ./gateway
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: 8080
+      NODE_ENV: production
+      PRODUCT_URL: http://product-services:3000
+      CART_URL: http://cart-service:3001
+      REVIEW_URL: http://review-service:3002
+      ORDER_URL: http://order-service:3003
+      CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
+      UPSTREAM_TIMEOUT: 5000
+    depends_on:
+      product-services:
+        condition: service_started
+      cart-service:
+        condition: service_started
+      review-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      retries: 5
+      start_period: 10s
+      timeout: 5s
+
 volumes:
   product-db-data:
   cart-db-data:
