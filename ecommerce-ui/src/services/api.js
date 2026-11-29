@@ -1,29 +1,29 @@
 /**
- * Base URL setiap microservice. Frontend memanggil service secara langsung,
- * tanpa API Gateway. Nilai dapat dioverride lewat variabel environment Vite.
+ * Satu base URL untuk seluruh API: frontend hanya berbicara dengan API Gateway.
+ * Service individual tidak lagi dipanggil langsung dari browser.
  */
 const env = import.meta.env
 
+export const API_BASE_URL = (env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
+
 export const API_BASE = {
-  products: env.VITE_PRODUCT_API_URL ?? 'http://localhost:3000',
-  carts: env.VITE_CART_API_URL ?? 'http://localhost:3001',
-  reviews: env.VITE_REVIEW_API_URL ?? 'http://localhost:3002',
-  orders: env.VITE_ORDER_API_URL ?? 'http://localhost:3003',
+  gateway: API_BASE_URL,
 }
 
 export const ENDPOINTS = {
-  products: () => `${API_BASE.products}/products`,
-  product: (id) => `${API_BASE.products}/products/${id}`,
-  cart: (userId) => `${API_BASE.carts}/carts/${userId}`,
-  cartItems: () => `${API_BASE.carts}/carts`,
-  cartItem: (itemId) => `${API_BASE.carts}/carts/items/${itemId}`,
-  reviewsByProduct: (productId) => `${API_BASE.reviews}/reviews/product/${productId}`,
-  reviews: () => `${API_BASE.reviews}/reviews`,
-  orders: () => `${API_BASE.orders}/orders`,
+  catalog: () => `${API_BASE_URL}/catalog`,
+  products: () => `${API_BASE_URL}/products`,
+  product: (id) => `${API_BASE_URL}/products/${id}`,
+  cart: (userId) => `${API_BASE_URL}/carts/${userId}`,
+  cartItems: () => `${API_BASE_URL}/carts`,
+  cartItem: (itemId) => `${API_BASE_URL}/carts/items/${itemId}`,
+  reviewsByProduct: (productId) => `${API_BASE_URL}/reviews/product/${productId}`,
+  reviews: () => `${API_BASE_URL}/reviews`,
+  orders: () => `${API_BASE_URL}/orders`,
   ordersByUser: (userId, status) =>
-    `${API_BASE.orders}/orders/user/${userId}${status ? `?status=${status}` : ''}`,
-  order: (id) => `${API_BASE.orders}/orders/${id}`,
-  payOrder: (id) => `${API_BASE.orders}/orders/${id}/pay`,
+    `${API_BASE_URL}/orders/user/${userId}${status ? `?status=${status}` : ''}`,
+  order: (id) => `${API_BASE_URL}/orders/${id}`,
+  payOrder: (id) => `${API_BASE_URL}/orders/${id}/pay`,
 }
 
 export class ApiError extends Error {
@@ -74,6 +74,28 @@ export async function request(url, options = {}) {
 export async function getProducts() {
   const body = await request(ENDPOINTS.products())
   return body?.data ?? []
+}
+
+/**
+ * Katalog teragregasi dari gateway: produk + rating dalam satu request.
+ * Rating `null` berarti review-service tidak dapat dihubungi.
+ */
+export async function getCatalog() {
+  const body = await request(ENDPOINTS.catalog())
+  const list = Array.isArray(body?.data) ? body.data : []
+
+  const products = []
+  const ratings = {}
+
+  for (const item of list) {
+    const { rating, ...product } = item
+    products.push(product)
+    ratings[product.id] = rating
+      ? { status: 'ready', summary: rating }
+      : { status: 'error', summary: null }
+  }
+
+  return { products, ratings }
 }
 
 export async function getProduct(id) {

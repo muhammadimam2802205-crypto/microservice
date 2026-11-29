@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// Frontend memanggil setiap service secara langsung (tanpa API Gateway),
-// sehingga tidak ada proxy yang dikonfigurasi di sini.
+// Frontend hanya memanggil API Gateway (http://localhost:8080), sehingga
+// tidak ada proxy yang dikonfigurasi di sini.
 export default defineConfig({
   plugins: [react()],
   server: {

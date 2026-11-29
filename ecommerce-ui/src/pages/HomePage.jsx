@@ -6,7 +6,7 @@ import ProductGrid from '../components/product/ProductGrid'
 import SkeletonCard from '../components/common/SkeletonCard'
 import EmptyState from '../components/common/EmptyState'
 import ErrorState from '../components/common/ErrorState'
-import { getProducts, getProductReviews } from '../services/api'
+import { getCatalog } from '../services/api'
 
 const SKELETON_COUNT = 8
 
@@ -42,29 +42,14 @@ export default function HomePage() {
       setRatingsLoading(true)
 
       try {
-        const list = await getProducts()
+        // Satu request ke gateway: produk beserta rating-nya.
+        const { products: list, ratings: nextRatings } = await getCatalog()
         if (ignore) return
 
         setProducts(list)
-        setStatus('ready')
-
-        // Rating diambil dari review-service; kegagalan satu produk tidak
-        // menggagalkan seluruh halaman.
-        const results = await Promise.allSettled(
-          list.map((product) => getProductReviews(product.id)),
-        )
-        if (ignore) return
-
-        const nextRatings = {}
-        results.forEach((result, index) => {
-          nextRatings[list[index].id] =
-            result.status === 'fulfilled'
-              ? { status: 'ready', summary: result.value.summary }
-              : { status: 'error', summary: null }
-        })
-
         setRatings(nextRatings)
         setRatingsLoading(false)
+        setStatus('ready')
       } catch (requestError) {
         if (ignore) return
         setStatus('error')

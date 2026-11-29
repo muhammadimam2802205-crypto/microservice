@@ -1,7 +1,8 @@
 # ecommerce-ui
 
 Frontend React + Vite untuk demo MVP e-commerce microservices (`product-service`, `cart-service`,
-`review-service`, dan `order-service`).
+`review-service`, dan `order-service`). Semua request API melewati **API Gateway** di
+`http://localhost:8080`.
 
 ## Menjalankan
 
@@ -12,8 +13,24 @@ npm run build    # output ke dist/
 npm run preview
 ```
 
-Backend harus berjalan lebih dulu (`docker compose up` di root repo). Base URL service dapat
-dioverride lewat `.env` berdasarkan `.env.example`.
+Backend dan gateway harus berjalan lebih dulu (`docker compose up` di root repo). Base URL API
+dapat dioverride lewat `.env` berdasarkan `.env.example`.
+
+## API Gateway
+
+Frontend tidak lagi memanggil service individual. `src/services/api.js` memakai satu variabel
+`VITE_API_URL` dan seluruh endpoint dibentuk dari base URL tersebut:
+
+| Aksi UI | Endpoint gateway |
+|---|---|
+| Beranda / katalog | `GET /catalog` (produk + rating dalam satu request) |
+| Detail produk | `GET /products/{id}` |
+| Daftar ulasan produk | `GET /reviews/product/{id}` |
+| Keranjang | `GET/POST /carts`, `PUT/DELETE /carts/items/{id}`, `DELETE /carts/{userId}` |
+| Pesanan | `GET/POST /orders`, `GET /orders/{id}`, `PATCH /orders/{id}/pay` |
+
+`GET /catalog` menggabungkan data product-service dan review-service di gateway. Bila
+review-service mati, produk tetap tampil dengan label rating tidak tersedia.
 
 ## Routing
 
@@ -68,14 +85,15 @@ src/
 - **Tahap 6:** penyederhanaan halaman keranjang (hanya lanjut belanja dan kosongkan keranjang), penambahan footer, serta penghapusan section rekomendasi dan promo.
 - **Tahap 7:** penghapusan halaman pesanan dari UI. Order-service tetap tersedia dan didemokan lewat API.
 - **Tahap 8:** integrasi kembali order-service ke UI: tombol **Buat pesanan** di keranjang, halaman daftar pesanan dengan filter status, detail pesanan, dan pembayaran `PENDING` → `PAID`.
+- **Tahap 9:** seluruh request API diarahkan ke API Gateway (`VITE_API_URL`), dan beranda memakai `GET /catalog` sehingga produk + rating didapat dalam satu request.
 
-Origin yang diizinkan secara default: `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`. Untuk pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan; origin lain dapat ditambahkan lewat `CORS_ALLOWED_ORIGINS` (dipisahkan koma) di masing-masing service. Vite dikonfigurasi `strictPort: true` agar tidak berpindah port diam-diam.
+CORS kini dipusatkan di API Gateway melalui `CORS_ORIGIN`. Origin default:
+`http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, dan
+`http://127.0.0.1:4173`; saat development, semua port `localhost`/`127.0.0.1` juga diizinkan.
+Vite dikonfigurasi `strictPort: true` agar tidak berpindah port diam-diam.
 
 ## Environment variable
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `VITE_PRODUCT_API_URL` | `http://localhost:3000` | product-service |
-| `VITE_CART_API_URL` | `http://localhost:3001` | cart-service |
-| `VITE_REVIEW_API_URL` | `http://localhost:3002` | review-service |
-| `VITE_ORDER_API_URL` | `http://localhost:3003` | order-service |
+| `VITE_API_URL` | `http://localhost:8080` | base URL API Gateway untuk seluruh request |
