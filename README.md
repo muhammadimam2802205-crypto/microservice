@@ -6,17 +6,22 @@
 
 ---
 
-# UTS Microservices — Order Service
+# UTS Microservices — Order Service & API Gateway
 
 Repositori ini berisi implementasi **order-service** (Laravel 13 / PHP 8.4) sebagai bagian dari
 sistem microservices e-commerce bersama product-service, cart-service, dan review-service.
+Ditambahkan pula **API Gateway** (Node.js / Express) sebagai satu pintu masuk seluruh API.
 
 Fokus pengerjaan UTS ada pada **order-service**: checkout dari keranjang, detail pesanan,
 daftar pesanan per user (dengan filter status), dan pembayaran pesanan. Service lain dipakai
 apa adanya sesuai kontrak yang sudah ada dan **tidak diubah perilakunya**.
 
+API Gateway menggabungkan keempat service di belakang port **8080**, memusatkan CORS, dan
+menyediakan endpoint agregasi **`GET /catalog`** (produk + rating). Audit lengkap sebelum
+integrasi ada di [`docs/API_GATEWAY_AUDIT.md`](docs/API_GATEWAY_AUDIT.md).
+
 Selain itu tersedia **`ecommerce-ui`** (React + Vite) sebagai frontend demo opsional yang
-memakai katalog, keranjang, dan ulasan secara langsung tanpa API Gateway.
+kini hanya berkomunikasi dengan API Gateway.
 
 ---
 </div>
@@ -26,43 +31,42 @@ memakai katalog, keranjang, dan ulasan secara langsung tanpa API Gateway.
 ### 1.1 Gambaran sistem
 
 ```
-                          ┌──────────────────────┐
-   Client (UI/curl)       │   order-service      │  :3003  (Laravel 13 / PHP 8.4)
-   ──────────────────────▶│                      │
-                          │  Controller ─▶ Service ─▶ Client HTTP
-                          └───────┬──────────┬───┴──────────┬─────────────┐
-                                  │          │              │             │
-                     GET/DELETE   │          │ GET          │             │
-                     /carts/{id}  │          │ /products/{id}             │
-                                  ▼          ▼              ▼             ▼
-                        ┌──────────────┐  ┌────────────────┐  ┌──────────────────┐
-                        │ cart-service │  │ product-service│  │   order-db       │
-                        │   :3001      │  │    :3000       │  │  MySQL 8 (:3307) │
-                        │  Laravel     │  │  Node/Express  │  └──────────────────┘
-                        └──────┬───────┘  └───────┬────────┘
-                               │                  │
-                        ┌──────▼───────┐  ┌───────▼────────┐
-                        │   cart-db    │  │  product-db    │
-                        │ Postgres 16  │  │   MySQL 8      │
-                        └──────────────┘  └────────────────┘
+                          ┌──────────────────────────────────────┐
+   Client (UI/curl)       │            API Gateway :8080         │
+   ──────────────────────▶│ Express 5 + http-proxy-middleware v3 │
+                          │ CORS terpusat · GET /catalog         │
+                          └───┬──────────┬──────────┬─────────┬──┘
+                              │          │          │         │
+                  /products   │ /carts   │ /reviews │ /orders │
+                              ▼          ▼          ▼         ▼
+                     ┌────────────┐ ┌───────────┐ ┌────────────┐ ┌─────────────┐
+                     │  product   │ │   cart    │ │   review   │ │    order    │
+                     │  service   │ │  service  │ │  service   │ │   service   │
+                     │   :3000    │ │   :3001   │ │   :3002    │ │    :3003    │
+                     └─────┬──────┘ └─────┬─────┘ └─────┬──────┘ └──────┬──────┘
+                           │              │             │               │
+                     ┌─────▼──────┐ ┌─────▼─────┐ ┌─────▼──────┐ ┌──────▼──────┐
+                     │ product-db │ │  cart-db  │ │ review-db  │ │  order-db   │
+                     │  MySQL 8   │ │Postgres 16│ │ MongoDB 7  │ │   MySQL 8   │
+                     └────────────┘ └───────────┘ └────────────┘ └─────────────┘
 
-                        ┌──────────────────┐       ┌──────────────┐
-                        │  review-service  │──────▶│  review-db   │
-                        │   :3002 Flask    │       │  MongoDB 7   │
-                        └────────┬─────────┘       └──────────────┘
-                                 │ GET /products/{id}
-                                 ▼
-                          product-service :3000
+Komunikasi internal (tidak lewat gateway):
+  cart-service, review-service, order-service ──GET /products/{id}──▶ product-service
+  order-service ──GET/DELETE /carts/{userId}──▶ cart-service
 ```
 
-**4 service + 4 database**, semuanya dijalankan oleh satu `docker-compose.yml` di root:
+**5 service + 4 database**, semuanya dijalankan oleh satu `docker-compose.yml` di root:
 
 | Service | Port host | Teknologi | Database |
 |---|---|---|---|
+| `gateway` | **8080** | Node.js 22 / Express 5 | — (agregasi & proxy) |
 | `product-services` | 3000 | Node.js / Express | `product-db` — MySQL 8 (3306) |
 | `cart-service` | 3001 | Laravel | `cart-db` — PostgreSQL 16 (5432) |
 | `review-service` | 3002 | Python / Flask | `review-db` — MongoDB 7 (27017) |
 | `order-service` | **3003** | Laravel / PHP 8.4 | `order-db` — MySQL 8 (host **3307**) |
+
+> Port `3000`–`3003` sengaja **tetap dibuka** untuk debugging langsung dan rollback.
+> Penggunaan normal (frontend maupun demo) sebaiknya lewat gateway `:8080`.
 
 ### 1.2 Lapisan order-service
 
@@ -111,7 +115,7 @@ client HTTP terisolasi di `app/Clients/`.
 git clone https://github.com/muhammadimam2802205-crypto/microservice.git
 cd mi-pdsku
 
-# Build image dan jalankan 8 container (4 service + 4 database)
+# Build image dan jalankan 9 container (1 gateway + 4 service + 4 database)
 docker compose up --build
 ```
 
@@ -131,6 +135,7 @@ hanya dijalankan saat volume `product-db-data` masih kosong; lihat
 
 | Service | URL | Cek cepat |
 |---|---|---|
+| **API Gateway** | **http://localhost:8080** | `curl http://localhost:8080/health` |
 | order-service | http://localhost:3003 | `curl http://localhost:3003/health` |
 | product-service | http://localhost:3000 | `curl http://localhost:3000/healt` (perhatikan ejaan `healt` milik service asli) |
 | cart-service | http://localhost:3001 | `curl http://localhost:3001/carts/1` |
@@ -138,12 +143,14 @@ hanya dijalankan saat volume `product-db-data` masih kosong; lihat
 | ecommerce-ui (opsional) | http://localhost:5173 | `npm run dev` di folder `ecommerce-ui` |
 
 > **Catatan penting:** `order-service` didaftarkan dengan `apiPrefix: ''`, sehingga endpoint
-> **tanpa** awalan `/api`. Gunakan `http://localhost:3003/orders`, bukan `/api/orders`.
+> **tanpa** awalan `/api`. Gunakan `http://localhost:8080/orders` (lewat gateway) atau
+> `http://localhost:3003/orders` (langsung), bukan `/api/orders`.
 
 ### 2.4 Melihat status & log
 
 ```bash
 docker compose ps
+docker compose logs -f gateway
 docker compose logs -f order-service
 ```
 
@@ -162,9 +169,8 @@ ulang dari `database/init.sql` saat product-db dibuat ulang), dan review.
 
 ### 2.6 Frontend ecommerce-ui (opsional)
 
-`ecommerce-ui/` adalah frontend React + Vite yang memakai product-service, cart-service, dan
-review-service secara langsung. Frontend tidak dijalankan oleh compose; jalankan setelah backend
-siap:
+`ecommerce-ui/` adalah frontend React + Vite yang seluruh request API-nya melewati API Gateway.
+Frontend tidak dijalankan oleh compose; jalankan setelah backend dan gateway siap:
 
 ```bash
 cd ecommerce-ui
@@ -173,20 +179,76 @@ npm run dev      # http://localhost:5173
 ```
 
 Halaman yang tersedia: katalog, detail produk + ulasan, keranjang, daftar pesanan, dan detail
-pesanan. Checkout di halaman keranjang memanggil `POST /orders`, lalu pesanan dapat dibayar dan
-dipantau dari halaman **Pesanan**. Base URL service dapat dioverride lewat `.env`
-(lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di `ecommerce-ui/README.md`.
+pesanan. Beranda memakai `GET /catalog` sehingga produk beserta rating diterima dalam satu
+request. Checkout di halaman keranjang memanggil `POST /orders`, lalu pesanan dapat dibayar dan
+dipantau dari halaman **Pesanan**. Base URL gateway dapat dioverride lewat `VITE_API_URL` di
+`.env` (lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di
+`ecommerce-ui/README.md`.
 
-CORS untuk origin Vite sudah aktif di `cart-service`, `review-service`, dan `order-service`
-lewat `CORS_ALLOWED_ORIGINS`; tambahkan origin lain (dipisahkan koma) bila perlu. Untuk
-pengembangan lokal, semua port `localhost`/`127.0.0.1` juga diizinkan, sehingga Vite tetap
-bisa dipakai bila port 5173 bergeser.
+CORS dipusatkan di gateway lewat `CORS_ORIGIN`; origin Vite default sudah diizinkan, dan untuk
+pengembangan lokal semua port `localhost`/`127.0.0.1` juga diterima. Service individual masih
+memiliki konfigurasi CORS sendiri agar pemanggilan langsung untuk debugging tetap bekerja.
 
 ---
 
 ## 3. Endpoint
 
-### 3.1 Ringkasan endpoint order-service
+### 3.1 Ringkasan endpoint API Gateway
+
+Gateway meneruskan path apa adanya (prefix tidak dipotong), sehingga endpoint service tetap
+sama; cukup ganti host/port menjadi `http://localhost:8080`.
+
+| Method | Endpoint | Diteruskan ke | Keterangan |
+|---|---|---|---|
+| GET | `/health` | gateway | `{"status":"OK","service":"API Gateway"}`, tidak bergantung service lain |
+| GET | `/health/dependencies` | gateway | cek product, cart, review, order; `200` bila semua hidup, `503` bila ada yang mati |
+| GET | `/catalog` | product + review | agregasi produk + rating dalam satu response |
+| GET/POST/PUT/DELETE | `/products...` | product-service | proxy |
+| GET/POST/PUT/DELETE | `/carts...` | cart-service | proxy |
+| GET/POST/PUT/DELETE | `/reviews...` | review-service | proxy |
+| GET/POST/PATCH | `/orders...` | order-service | proxy |
+| OPTIONS | semua path | gateway | preflight CORS dijawab gateway |
+
+Pemetaan error gateway:
+
+| Kondisi | Status |
+|---|---|
+| Endpoint tidak dikenal | `404` |
+| Service mati / `ECONNREFUSED` | `503` |
+| Service timeout | `504` |
+| Respons upstream tidak valid / error upstream | `502` |
+
+#### `GET /catalog`
+
+```bash
+curl http://localhost:8080/catalog
+```
+
+```json
+200
+{
+  "message": "Berhasil mengambil katalog",
+  "data": [
+    {
+      "id": 1,
+      "name": "Keyboard Mekanik",
+      "description": "Keyboard mechanical dengan RGB",
+      "price": "750000.00",
+      "stock": 10,
+      "image": "iVBORw0KGgo...",
+      "created_at": "2026-10-30T10:00:00.000Z",
+      "rating": { "average_rating": 4.5, "total_reviews": 2 }
+    }
+  ]
+}
+```
+
+- Rating diambil paralel (`Promise.all`) dari `GET /reviews/product/{id}`.
+- Bila review-service gagal untuk sebuah produk, produk tetap dikirim dengan `"rating": null`.
+- Bila product-service gagal, gateway membalas JSON error (`502`/`503`/`504`), bukan katalog
+  setengah jadi.
+
+### 3.2 Ringkasan endpoint order-service
 
 | Method | Endpoint | Fungsi | Sukses | Gagal |
 |---|---|---|---|---|
@@ -204,7 +266,7 @@ Ketentuan umum:
 - Id non-angka di path → **404 JSON** (route memakai `->whereNumber()`).
 - Detail teknis pada 500/503 hanya muncul bila `APP_DEBUG=true`.
 
-### 3.2 Contoh request & response
+### 3.3 Contoh request & response order-service
 
 #### `GET /health`
 
@@ -378,7 +440,7 @@ curl -X PATCH http://localhost:3003/orders/1/pay
 - Id tidak ada → `404 { "message": "Pesanan dengan id 99 tidak ditemukan" }`
 - Id non-angka → `404 { "message": "Endpoint atau data tidak ditemukan" }`
 
-### 3.3 Endpoint service lain yang dipakai order-service
+### 3.4 Endpoint service lain yang dipakai order-service
 
 Hanya dibaca, tidak diubah:
 
@@ -419,10 +481,24 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 | `CART_SERVICE_TIMEOUT` | `5` | detik, di-clamp maksimal 5 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,...` | origin frontend yang diizinkan (dipisahkan koma) |
 
-### 4.2 Variabel penting di `docker-compose.yml`
+### 4.2 gateway (`gateway/index.js`)
+
+| Variabel | Default | Keterangan |
+|---|---|---|
+| `PORT` | `8080` | port listen gateway |
+| `NODE_ENV` | `development` | `production` menonaktifkan izin origin localhost sembarang port |
+| `PRODUCT_URL` | `http://localhost:3000` | base URL product-service (`http://product-services:3000` di compose) |
+| `CART_URL` | `http://localhost:3001` | base URL cart-service (`http://cart-service:3001` di compose) |
+| `REVIEW_URL` | `http://localhost:3002` | base URL review-service (`http://review-service:3002` di compose) |
+| `ORDER_URL` | `http://localhost:3003` | base URL order-service (`http://order-service:3003` di compose) |
+| `CORS_ORIGIN` | 4 origin Vite default | origin yang diizinkan, dipisahkan koma; `*` hanya untuk tanpa credentials |
+| `UPSTREAM_TIMEOUT` | `5000` | timeout upstream dalam ms, di-clamp `1000`–`30000` |
+
+### 4.3 Variabel penting di `docker-compose.yml`
 
 | Service | Variabel kunci |
 |---|---|
+| `gateway` | `PORT=8080`, `NODE_ENV=production`, `PRODUCT_URL=http://product-services:3000`, `CART_URL=http://cart-service:3001`, `REVIEW_URL=http://review-service:3002`, `ORDER_URL=http://order-service:3003`, `CORS_ORIGIN=<origin frontend>`, `UPSTREAM_TIMEOUT=5000` |
 | `order-service` | `APP_ENV=local`, `APP_DEBUG=true`, `APP_KEY=<demo base64>`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=debug`, `DB_HOST=order-db`, `DB_DATABASE=orderdb`, `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CART_SERVICE_BASE_URL=http://cart-service:3001`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `cart-service` | `APP_KEY=<demo base64>`, `APP_ENV=local`, `APP_DEBUG=true`, `LOG_CHANNEL=stderr`, `DB_HOST=cart-db` (pgsql), `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `review-service` | `HOST=0.0.0.0`, `PORT=3002`, `MONGO_URI=mongodb://appuser:apppassword@review-db:27017/?authSource=admin`, `PRODUCT_SERVICE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
@@ -452,6 +528,19 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
    walau tersimpan sebagai `decimal`.
 10. **Tanpa automated test** (keputusan pengerjaan); verifikasi lewat checklist manual dan demo.
 
+Keputusan khusus API Gateway:
+
+11. **Proxy di root dengan `pathFilter`**, bukan `app.use('/products', proxy)`, agar prefix
+    endpoint tidak terpotong dan kontrak API lama tetap sama.
+12. **Tanpa `express.json()`** di depan proxy supaya body request (termasuk Base64 gambar
+    produk) diteruskan apa adanya tanpa dibaca ulang gateway.
+13. **CORS terpusat** di gateway dan dipasang sebelum proxy; service lama tetap punya CORS
+    sendiri untuk akses langsung saat debugging.
+14. **`GET /catalog` memakai `Promise.all`** untuk review per produk; kegagalan review
+    diisolasi per produk (`rating: null`), sedangkan kegagalan product-service membalas error.
+15. **Port lama tetap dibuka.** Gateway menjadi pintu masuk utama, tetapi port `3000`–`3003`
+    tidak ditutup agar demo langsung dan rollback tidak terputus.
+
 ### 5.2 Keterbatasan yang disadari
 
 - **Tanpa idempotency key** pada `POST /orders`: request ganda dapat membuat dua pesanan.
@@ -462,6 +551,12 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 - **Tanpa autentikasi/otorisasi**: `user_id` dipercaya dari body/path (di luar lingkup UTS).
 - **Tanpa pagination** pada daftar pesanan user.
 - **Tanpa automated test**; regresi dijaga manual.
+- **Gateway tanpa autentikasi/rate limit**: pembatasan akses belum menjadi bagian tugas ini.
+- **`GET /catalog` melakukan N+1 request internal** (satu review request per produk). Untuk
+  jumlah produk besar perlu endpoint batch di review-service.
+- **Tanpa cache** di gateway: setiap request katalog selalu memanggil product-service dan
+  review-service.
+- **Tanpa retry** di gateway; gangguan sesaat langsung dipetakan menjadi `502`/`503`/`504`.
 
 ### 5.3 Deviasi sadar dari contoh soal
 
@@ -490,8 +585,14 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 
 ```
 mi-pdsku/
-├── docker-compose.yml          # orkestrasi 4 service + 4 database
+├── docker-compose.yml          # orkestrasi gateway + 4 service + 4 database
 ├── README.md                   # dokumentasi proyek
+├── docs/
+│   └── API_GATEWAY_AUDIT.md    # audit service, endpoint, dan rencana integrasi gateway
+├── gateway/                    # API Gateway Express     — :8080
+│   ├── index.js                # proxy, CORS, /health, /catalog, logging
+│   ├── package.json, package-lock.json
+│   ├── Dockerfile, .dockerignore
 ├── database/
 │   ├── init.sql                # skema + data awal product-db
 │   └── product-images.sql      # UPDATE gambar produk (dijalankan setelah init.sql)
@@ -499,13 +600,13 @@ mi-pdsku/
 │   ├── processed/              # gambar yang dikonversi ke Base64 oleh product-images.sql
 │   └── README.md               # pipeline processed → SQL → DB
 ├── ecommerce-ui/               # frontend React + Vite (opsional) — :5173
-│   ├── .env.example            # VITE_*_API_URL untuk tiap service
+│   ├── .env.example            # VITE_API_URL (base URL gateway)
 │   ├── src/
 │   │   ├── components/         # cart, common, layout, product, review
 │   │   ├── context/            # UserContext, CartContext
-│   │   ├── pages/              # Home, ProductDetail, Cart
-│   │   ├── services/           # endpoint product/cart/review
-│   │   └── styles/             # token, global, layout, beranda, katalog, keranjang, ulasan
+│   │   ├── pages/              # Home, ProductDetail, Cart, Orders, OrderDetail
+│   │   ├── services/           # base URL gateway + endpoint product/cart/review/order
+│   │   └── styles/             # token, global, layout, beranda, katalog, keranjang, pesanan, ulasan
 │   └── README.md
 ├── product-service/            # Node.js/Express  — :3000
 │   ├── Dockerfile, .dockerignore
@@ -530,3 +631,99 @@ mi-pdsku/
 │   ├── database/migrations/
 │   └── bootstrap/app.php       # apiPrefix '', handler 404 JSON
 ```
+
+---
+
+## 7. Pengujian API Gateway
+
+### 7.1 Validasi & menjalankan
+
+```bash
+docker compose config
+docker compose up --build -d
+docker compose ps
+docker compose logs gateway
+```
+
+### 7.2 Health, proxy, dan agregasi
+
+| Uji | Perintah | Harapan |
+|---|---|---|
+| Health gateway | `curl http://localhost:8080/health` | `200 {"status":"OK","service":"API Gateway"}` |
+| Dependency | `curl http://localhost:8080/health/dependencies` | `200` bila semua service hidup |
+| Product | `curl http://localhost:8080/products` | daftar produk, `price` string |
+| Product detail | `curl http://localhost:8080/products/1` | produk id 1 |
+| Cart | `curl http://localhost:8080/carts/1` | keranjang user 1 |
+| Review | `curl http://localhost:8080/reviews/product/1` | `summary` + `reviews` |
+| Order | `curl http://localhost:8080/orders/user/1` | daftar pesanan user 1 |
+| Katalog | `curl http://localhost:8080/catalog` | produk + `rating` |
+| 404 | `curl -i http://localhost:8080/tidak-ada` | `404` JSON |
+
+Tulis (POST/PUT/PATCH/DELETE) diuji dengan payload yang sama seperti memanggil service
+langsung, mis. `POST /carts`, `PUT /carts/items/{id}`, `POST /reviews`, `POST /orders`, dan
+`PATCH /orders/{id}/pay`.
+
+### 7.3 Skenario kegagalan
+
+```bash
+# Review mati: katalog tetap 200, rating menjadi null
+docker compose stop review-service
+curl http://localhost:8080/catalog
+docker compose start review-service
+
+# Product mati: katalog membalas error JSON (503)
+docker compose stop product-services
+curl -i http://localhost:8080/catalog
+docker compose start product-services
+```
+
+### 7.4 CORS preflight
+
+```bash
+curl -i -X OPTIONS http://localhost:8080/orders \
+  -H "Origin: http://localhost:5173" \
+  -H "Access-Control-Request-Method: POST" \
+  -H "Access-Control-Request-Headers: content-type,authorization"
+```
+
+Harapan: `204`, `Access-Control-Allow-Origin` berisi origin tersebut,
+`Access-Control-Allow-Methods` memuat `GET, POST, PUT, PATCH, DELETE, OPTIONS`, dan
+`Access-Control-Allow-Headers` memuat `Content-Type` serta `Authorization`.
+
+### 7.5 Regression
+
+```bash
+curl http://localhost:3000/healt
+curl http://localhost:3001/carts/1
+curl http://localhost:3002/health
+curl http://localhost:3003/health
+```
+
+Keempat service lama harus tetap membalas seperti sebelum gateway ditambahkan, dan data pada
+volume database tidak berubah. Frontend diuji dengan `npm run dev` lalu memastikan beranda
+memuat katalog + rating, detail produk, keranjang, checkout, dan pembayaran pesanan.
+
+### 7.6 Catatan verifikasi
+
+Pengujian awal proxy/agregasi memakai upstream tiruan untuk memastikan setiap skenario
+kegagalan. Setelah itu seluruh stack dijalankan dengan `docker compose up --build -d`
+(9 container: gateway + 4 service + 4 database) dan regression penuh lolos:
+
+- `GET /health` dan `GET /health/dependencies` → `200`, keempat dependency `up`.
+- `GET /catalog` → `200` dengan 10 produk nyata; saat `review-service` dihentikan katalog
+  tetap `200` dan `rating` menjadi `null`, lalu pulih setelah service dinyalakan lagi.
+- `GET /products`, `/products/1`, `/carts/1`, `/reviews/product/1`, `/orders/user/1` → `200`.
+- Alur tulis lewat gateway: `POST /carts` (`201`), `PUT /carts/items/{id}` (`200`),
+  `POST /reviews` (`201`), `POST /orders` (`201`, `PENDING`),
+  `PATCH /orders/{id}/pay` (`200`, `PAID`), `DELETE /reviews/{id}` (`200`), dan
+  `DELETE /carts/{id}` (`200`). Keranjang otomatis kosong setelah checkout.
+- Saat `product-services` dihentikan: `/catalog` dan `/products` membalas `503` JSON,
+  sementara `/carts/1` tetap `200` karena cart-service tidak memanggil product saat baca.
+- Preflight CORS origin `http://localhost:5173` → `204` + header; origin asing → `204`
+  tanpa header CORS dan tidak diteruskan ke service.
+- Regression langsung ke port lama `3000`–`3003` → semuanya `200`; port tetap terbuka.
+
+> Catatan: request tulis harus menyertakan `Content-Type: application/json` **dan** body JSON
+> valid. Laravel membalas redirect `302` bila validasi gagal pada request yang tidak meminta
+> JSON (`Accept` tanpa `application/json`); ini perilaku cart-service/order-service yang sudah
+> ada, bukan perubahan dari gateway.
