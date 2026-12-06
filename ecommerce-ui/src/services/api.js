@@ -2,6 +2,8 @@
  * Satu base URL untuk seluruh API: frontend hanya berbicara dengan API Gateway.
  * Service individual tidak lagi dipanggil langsung dari browser.
  */
+import { tokenStore } from '../auth/tokenStore'
+
 const env = import.meta.env
 
 export const API_BASE_URL = (env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/+$/, '')
@@ -11,6 +13,8 @@ export const API_BASE = {
 }
 
 export const ENDPOINTS = {
+  login: () => `${API_BASE_URL}/auth/login`,
+  me: () => `${API_BASE_URL}/auth/me`,
   catalog: () => `${API_BASE_URL}/catalog`,
   products: () => `${API_BASE_URL}/products`,
   product: (id) => `${API_BASE_URL}/products/${id}`,
@@ -35,22 +39,48 @@ export class ApiError extends Error {
   }
 }
 
+const TIMEOUT_MS = 8000
+
+// Dipanggil saat gateway menjawab 401 untuk request yang membawa token.
+let unauthorizedHandler = null
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler
+}
+
 /**
  * Memanggil API dan mengembalikan body JSON.
+ * Token login otomatis dikirim sebagai Bearer, kecuali `auth: false`.
  * Pesan error backend dipakai bila tersedia agar UI dapat menampilkannya.
  */
 export async function request(url, options = {}) {
+  const { auth = true, headers = {}, ...rest } = options
+  const token = auth ? tokenStore.get() : null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+
   let response
 
   try {
     response = await fetch(url, {
-      headers: { 'Content-Type': 'application/json', ...options.headers },
-      ...options,
+      ...rest,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      signal: controller.signal,
     })
-  } catch {
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      throw new ApiError('Server terlalu lama menjawab.')
+    }
+
     throw new ApiError(
       'Tidak dapat menghubungi layanan. Pastikan backend berjalan dan CORS mengizinkan origin ini.',
     )
+  } finally {
+    clearTimeout(timer)
   }
 
   let body = null
@@ -59,6 +89,9 @@ export async function request(url, options = {}) {
   } catch {
     // Respons tanpa body JSON (misalnya 204).
   }
+
+  // Token ditolak: sesi sudah berakhir atau token tidak sah.
+  if (response.status === 401 && token) unauthorizedHandler?.()
 
   if (!response.ok) {
     throw new ApiError(
@@ -69,6 +102,21 @@ export async function request(url, options = {}) {
   }
 
   return body
+}
+
+export async function login(username, password) {
+  const body = await request(ENDPOINTS.login(), {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+    auth: false,
+  })
+
+  return body?.data ?? null
+}
+
+export async function getProfile() {
+  const body = await request(ENDPOINTS.me())
+  return body?.data ?? null
 }
 
 export async function getProducts() {
@@ -101,6 +149,11 @@ export async function getCatalog() {
 export async function getProduct(id) {
   const body = await request(ENDPOINTS.product(id))
   return body?.data ?? null
+}
+
+/** Hanya admin yang boleh. Pemeriksaannya dilakukan gateway. */
+export async function deleteProduct(id) {
+  return request(ENDPOINTS.product(id), { method: 'DELETE' })
 }
 
 export async function getProductReviews(productId) {

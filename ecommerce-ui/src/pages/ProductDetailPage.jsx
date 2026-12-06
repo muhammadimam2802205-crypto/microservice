@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import ProductImage from '../components/product/ProductImage'
 import StarRating from '../components/product/StarRating'
 import QuantityStepper from '../components/cart/QuantityStepper'
 import ReviewForm from '../components/review/ReviewForm'
 import ErrorState from '../components/common/ErrorState'
+import { useAuth } from '../auth/AuthContext'
 import { useCart } from '../context/CartContext'
-import { getProduct, getProductReviews } from '../services/api'
+import { deleteProduct, getProduct, getProductReviews } from '../services/api'
 import { formatDate, formatRating, formatRupiah } from '../utils/format'
 
 export default function ProductDetailPage() {
   const { id } = useParams()
+  const { user } = useAuth()
   const { addItem } = useCart()
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const [product, setProduct] = useState(null)
   const [productStatus, setProductStatus] = useState('loading')
@@ -24,6 +28,7 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1)
   const [addStatus, setAddStatus] = useState('idle')
   const [addMessage, setAddMessage] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -85,6 +90,12 @@ export default function ProductDetailPage() {
   }, [id, reloadKey, reviewsKey])
 
   async function handleAddToCart() {
+    // Belum login: arahkan ke halaman login, lalu kembali ke produk ini.
+    if (!user) {
+      navigate('/login', { state: { from: location.pathname } })
+      return
+    }
+
     setAddStatus('pending')
     setAddMessage('')
 
@@ -95,6 +106,25 @@ export default function ProductDetailPage() {
     } catch (error) {
       setAddStatus('error')
       setAddMessage(error.message)
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm('Hapus produk ini? Tindakan ini tidak bisa dibatalkan.')) {
+      return
+    }
+
+    setDeleting(true)
+    setAddStatus('idle')
+    setAddMessage('')
+
+    try {
+      await deleteProduct(product.id)
+      navigate('/')
+    } catch (error) {
+      setAddStatus('error')
+      setAddMessage(error.message)
+      setDeleting(false)
     }
   }
 
@@ -202,6 +232,16 @@ export default function ProductDetailPage() {
                 >
                   {isAdding ? 'Menambahkan…' : 'Masukkan ke keranjang'}
                 </button>
+                {user?.role === 'admin' && (
+                  <button
+                    className="btn btn--danger"
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={deleting}
+                  >
+                    {deleting ? 'Menghapus…' : 'Hapus produk'}
+                  </button>
+                )}
               </div>
 
               {!inStock && (

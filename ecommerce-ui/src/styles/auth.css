@@ -1,0 +1,134 @@
+/* Login page + header account area */
+.auth-page {
+  display: flex;
+  justify-content: center;
+  padding-block: 40px 80px;
+}
+
+.auth-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+}
+
+.auth-card__title {
+  margin-top: 8px;
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+}
+
+.auth-card__subtitle {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.auth-card .form-field input {
+  width: 100%;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.auth-card .form-field input:hover {
+  border-color: var(--color-accent-border);
+}
+
+.auth-card .form-field input:focus-visible {
+  border-color: var(--color-accent);
+  box-shadow: var(--focus-ring);
+}
+
+.auth-card__submit {
+  width: 100%;
+}
+
+.auth-card__hint {
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+/* Header: user yang sedang login */
+.user-chip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 6px 8px 6px 14px;
+  font-size: 0.78rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background-color: var(--color-surface);
+}
+
+.user-chip__name {
+  max-width: 15ch;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip__role {
+  padding: 2px 7px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent-dark);
+  background-color: var(--color-accent-soft);
+  border-radius: 999px;
+}
+
+.user-chip__logout {
+  padding: 5px 10px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  background: none;
+  border: 0;
+  border-radius: 999px;
+  transition: color var(--transition), background-color var(--transition);
+}
+
+.user-chip__logout:hover {
+  color: var(--color-text);
+  background-color: var(--color-surface-muted);
+}
+
+.header-login {
+  min-height: 38px;
+  padding: 7px 15px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 760px) {
+  .auth-page {
+    padding-block: 24px 56px;
+  }
+
+  .auth-card {
+    padding: 24px;
+  }
+
+  .user-chip__name {
+    display: none;
+  }
+
+  .user-chip {
+    padding-left: 9px;
+  }
+}
+
+@media (max-width: 430px) {
+  .user-chip__role {
+    display: none;
+  }
+}

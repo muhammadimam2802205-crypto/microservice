@@ -1,6 +1,9 @@
 import cors from 'cors'
 import express from 'express'
-import { createProxyMiddleware } from 'http-proxy-middleware'
+import { rateLimit } from 'express-rate-limit'
+import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware'
+import { authenticate, login, rejectUnauthenticated } from './auth.js'
+import { authorize } from './policy.js'
 
 /**
  * API Gateway satu pintu masuk untuk seluruh microservices e-commerce.
@@ -102,6 +105,15 @@ app.use((req, res, next) => {
 const corsConfig = buildCorsConfig()
 
 app.use(cors(corsConfig))
+
+// Beberapa client (misalnya .NET/PowerShell) mengirim Expect: 100-continue.
+// Header itu membuat http-proxy melewati event proxyReq, sehingga identitas
+// tidak sempat diisi dan body hasil parsing tidak dikirim ulang. Buang saja;
+// body tetap dikirim seperti biasa.
+app.use((req, res, next) => {
+  delete req.headers.expect
+  next()
+})
 
 // Preflight dari origin yang tidak diizinkan tidak boleh diteruskan ke service.
 // Origin yang diizinkan sudah dijawab `cors` sebelum mencapai handler ini.
@@ -222,8 +234,49 @@ app.get('/catalog', async (_req, res) => {
 })
 
 // ---------------------------------------------------------------------------
+// Autentikasi & otorisasi
+// ---------------------------------------------------------------------------
+
+// Login dijawab gateway sendiri. Pembatas dipasang sebelum body parser dan
+// handler login agar percobaan yang melebihi batas tidak sempat menghitung hash.
+const loginLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: Number(process.env.LOGIN_LIMIT ?? 10),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Terlalu banyak percobaan login, coba lagi sebentar lagi' },
+})
+
+app.post('/auth/login', loginLimiter, express.json(), login)
+
+app.get('/auth/me', authenticate, (req, res) => {
+  if (!req.user) return rejectUnauthenticated(req, res)
+  res.json({ message: 'Berhasil mengambil profil', data: req.user })
+})
+
+// Semua request lainnya: baca token, lalu periksa aturan akses.
+app.use(authenticate)
+app.use(authorize)
+
+// ---------------------------------------------------------------------------
 // Reverse proxy
 // ---------------------------------------------------------------------------
+
+// Sebelum diteruskan, buang header identitas dari client, lalu isi dengan
+// identitas yang sudah diverifikasi gateway.
+function forwardIdentity(proxyReq, req) {
+  proxyReq.removeHeader('authorization')
+  proxyReq.removeHeader('x-user-id')
+  proxyReq.removeHeader('x-user-role')
+
+  if (req.user) {
+    proxyReq.setHeader('X-User-Id', String(req.user.id))
+    proxyReq.setHeader('X-User-Role', req.user.role)
+  }
+
+  // Kalau body sudah dibaca gateway (aturan ownerInBody), kirim ulang ke service.
+  fixRequestBody(proxyReq, req)
+}
 
 // Dipasang di root + pathFilter agar prefix path tidak terpotong.
 for (const service of Object.values(SERVICES)) {
@@ -238,6 +291,8 @@ for (const service of Object.values(SERVICES)) {
         pathname.startsWith(`${service.prefix}/`),
       on: {
         proxyReq: (proxyReq, req, res) => {
+          forwardIdentity(proxyReq, req)
+
           const timer = setTimeout(() => {
             if (res.headersSent) {
               res.destroy?.()

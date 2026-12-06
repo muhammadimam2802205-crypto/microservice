@@ -6,14 +6,15 @@ import CartSummary from '../components/cart/CartSummary'
 import EmptyState from '../components/common/EmptyState'
 import ErrorState from '../components/common/ErrorState'
 import { useCart } from '../context/CartContext'
-import { useUser } from '../context/UserContext'
+import { useAuth } from '../auth/AuthContext'
 import { checkoutOrder, getProduct } from '../services/api'
 import { formatRupiah } from '../utils/format'
 
 const SKELETON_ROWS = 3
 
 export default function CartPage() {
-  const { userId } = useUser()
+  const { user } = useAuth()
+  const userId = user.id
   const navigate = useNavigate()
   const {
     cart,
@@ -152,7 +153,7 @@ export default function CartPage() {
       <div className="container">
         <header className="page__header">
           <span className="eyebrow">Keranjang</span>
-          <h1>Keranjang user {userId}</h1>
+          <h1>Keranjang {user.name}</h1>
           <p className="muted">Item keranjang tersimpan per user pada cart-service.</p>
         </header>
 

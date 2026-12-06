@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { useUser } from '../../context/UserContext'
+import { Link, useLocation } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthContext'
 import { createReview } from '../../services/api'
 
 const MAX_COMMENT_LENGTH = 1000
 
 export default function ReviewForm({ productId, onSuccess }) {
-  const { userId } = useUser()
+  const { user } = useAuth()
+  const location = useLocation()
 
   const [rating, setRating] = useState(0)
   const [comment, setComment] = useState('')
@@ -25,7 +27,7 @@ export default function ReviewForm({ productId, onSuccess }) {
     setMessage('')
 
     try {
-      await createReview({ productId, userId, rating, comment })
+      await createReview({ productId, userId: user.id, rating, comment })
       setStatus('success')
       setMessage('Review berhasil dikirim.')
       setRating(0)
@@ -37,11 +39,27 @@ export default function ReviewForm({ productId, onSuccess }) {
     }
   }
 
+  if (!user) {
+    return (
+      <div className="review-form card">
+        <div>
+          <h3 className="review-form__title">Beri ulasan</h3>
+          <p className="muted">
+            <Link to="/login" state={{ from: location.pathname }}>
+              Masuk
+            </Link>{' '}
+            untuk menulis review.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <form className="review-form card" onSubmit={handleSubmit}>
       <div>
         <h3 className="review-form__title">Beri ulasan</h3>
-        <p className="muted">Review dikirim sebagai User {userId}.</p>
+        <p className="muted">Review dikirim sebagai {user.name}.</p>
       </div>
 
       <fieldset className="rating-field">

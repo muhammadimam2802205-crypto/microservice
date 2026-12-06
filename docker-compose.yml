@@ -3,8 +3,6 @@ services:
   product-services:
     build:
       context: ./product-service
-    ports:
-      - "3000:3000"
     environment:
       DB_HOST: product-db
       DB_USER: appuser
@@ -24,8 +22,6 @@ services:
       MYSQL_DATABASE: productdb
       MYSQL_USER: appuser
       MYSQL_PASSWORD: apppassword
-    ports:
-      - "3306:3306"
     volumes:
       - product-db-data:/var/lib/mysql
       - ./database:/docker-entrypoint-initdb.d
@@ -39,8 +35,6 @@ services:
   cart-service:
     build:
       context: ./cart-service
-    ports:
-      - "3001:3001"
     environment:
       APP_KEY: base64:dGVzdGtleWZvcmRlbW8xMjM0NTY3ODkwMTIzNDU2Nzg5MA==
       APP_ENV: local
@@ -65,8 +59,6 @@ services:
       POSTGRES_DB: cartdb
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppassword
-    ports:
-      - "5432:5432"
     volumes:
       - cart-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -79,8 +71,6 @@ services:
   review-service:
     build:
       context: ./review-service
-    ports:
-      - "3002:3002"
     environment:
       HOST: 0.0.0.0
       PORT: 3002
@@ -99,8 +89,6 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: appuser
       MONGO_INITDB_ROOT_PASSWORD: apppassword
-    ports:
-      - "27017:27017"
     volumes:
       - review-db-data:/data/db
     healthcheck:
@@ -114,8 +102,6 @@ services:
   order-service:
     build:
       context: ./order-service
-    ports:
-      - "3003:3003"
     environment:
       APP_KEY: base64:b3JkZXJzZXJ2aWNla2V5MTIzNDU2Nzg5MDEyMzQ1Njc4OTA=
       APP_ENV: local
@@ -148,8 +134,6 @@ services:
       MYSQL_DATABASE: orderdb
       MYSQL_USER: appuser
       MYSQL_PASSWORD: apppassword
-    ports:
-      - "3307:3306"
     volumes:
       - order-db-data:/var/lib/mysql
     healthcheck:
@@ -174,6 +158,7 @@ services:
       ORDER_URL: http://order-service:3003
       CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
       UPSTREAM_TIMEOUT: 5000
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diisi di file .env}
     depends_on:
       product-services:
         condition: service_started

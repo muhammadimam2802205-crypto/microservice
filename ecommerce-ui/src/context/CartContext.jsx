@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { useUser } from './UserContext'
+import { useAuth } from '../auth/AuthContext'
 import {
   addCartItem,
   clearCart as clearCartRequest,
@@ -12,13 +12,25 @@ const CartContext = createContext(null)
 const EMPTY_CART = { items: [], total_quantity: 0 }
 
 export function CartProvider({ children }) {
-  const { userId } = useUser()
+  const { user } = useAuth()
+  const userId = user?.id ?? null
 
   const [cart, setCart] = useState(EMPTY_CART)
   const [status, setStatus] = useState('loading')
   const [error, setError] = useState(null)
 
+  const reset = useCallback(() => {
+    setCart(EMPTY_CART)
+    setStatus('ready')
+    setError(null)
+  }, [])
+
   const load = useCallback(async () => {
+    if (!userId) {
+      reset()
+      return
+    }
+
     setStatus('loading')
     setError(null)
     setCart(EMPTY_CART)
@@ -31,7 +43,7 @@ export function CartProvider({ children }) {
       setError(requestError.message)
       setStatus('error')
     }
-  }, [userId])
+  }, [userId, reset])
 
   useEffect(() => {
     load()
@@ -39,15 +51,21 @@ export function CartProvider({ children }) {
 
   // Mengambil ulang cart setelah aksi tulis tanpa menampilkan skeleton.
   const sync = useCallback(async () => {
+    if (!userId) {
+      reset()
+      return EMPTY_CART
+    }
+
     const data = await getCart(userId)
     setCart(data)
     setStatus('ready')
     setError(null)
     return data
-  }, [userId])
+  }, [userId, reset])
 
   const addItem = useCallback(
     async (productId, quantity = 1) => {
+      if (!userId) throw new Error('Silakan login terlebih dahulu.')
       await addCartItem({ userId, productId, quantity })
       return sync()
     },
@@ -71,6 +89,7 @@ export function CartProvider({ children }) {
   )
 
   const clearCart = useCallback(async () => {
+    if (!userId) return EMPTY_CART
     await clearCartRequest(userId)
     return sync()
   }, [userId, sync])

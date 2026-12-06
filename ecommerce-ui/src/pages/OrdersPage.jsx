@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import EmptyState from '../components/common/EmptyState'
 import ErrorState from '../components/common/ErrorState'
-import { useUser } from '../context/UserContext'
+import { useAuth } from '../auth/AuthContext'
 import { getOrders, payOrder } from '../services/api'
 import { formatDateTime, formatRupiah } from '../utils/format'
 
@@ -29,7 +29,8 @@ function statusLabel(status) {
 }
 
 export default function OrdersPage() {
-  const { userId } = useUser()
+  const { user } = useAuth()
+  const userId = user.id
   const location = useLocation()
 
   const [filter, setFilter] = useState('')
@@ -108,7 +109,7 @@ export default function OrdersPage() {
           <span className="eyebrow">Pesanan</span>
           <h1>Pesanan saya</h1>
           <p className="muted">
-            Riwayat pesanan user {userId}. Pesanan dibuat dari isi keranjang dan
+            Riwayat pesanan {user.name}. Pesanan dibuat dari isi keranjang dan
             disimpan oleh order-service.
           </p>
         </header>
