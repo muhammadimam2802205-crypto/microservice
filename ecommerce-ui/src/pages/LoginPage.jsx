@@ -82,10 +82,6 @@ export default function LoginPage() {
           <button className="btn btn--primary auth-card__submit" type="submit" disabled={submitting}>
             {submitting ? 'Memeriksa…' : 'Masuk'}
           </button>
-
-          <p className="muted auth-card__hint">
-            Akun contoh: budi, siti, atau admin. Password: rahasia123
-          </p>
         </form>
       </div>
     </div>

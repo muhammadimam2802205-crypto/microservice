@@ -50,11 +50,6 @@
   width: 100%;
 }
 
-.auth-card__hint {
-  font-size: 0.72rem;
-  text-align: center;
-}
-
 /* Header: user yang sedang login */
 .user-chip {
   display: flex;
