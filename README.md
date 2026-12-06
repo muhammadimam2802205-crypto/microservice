@@ -637,8 +637,14 @@ mi-pdsku/
 ├── README.md                   # dokumentasi proyek
 ├── docs/
 │   └── API_GATEWAY_AUDIT.md    # audit service, endpoint, dan rencana integrasi gateway
+├── insomnia/
+│   ├── mi-pdsku-jwt.json       # koleksi siap impor untuk pengujian JWT
+│   └── README.md               # langkah import dan urutan pengujian
 ├── gateway/                    # API Gateway Express     — :8080
 │   ├── index.js                # proxy, CORS, /health, /catalog, logging
+│   ├── auth.js                 # login, verifikasi JWT, rate limit
+│   ├── policy.js               # aturan akses per role dan kepemilikan
+│   ├── users.js                # akun demo (hash bcrypt)
 │   ├── package.json, package-lock.json
 │   ├── Dockerfile, .dockerignore
 ├── database/
@@ -650,11 +656,12 @@ mi-pdsku/
 ├── ecommerce-ui/               # frontend React + Vite (opsional) — :5173
 │   ├── .env.example            # VITE_API_URL (base URL gateway)
 │   ├── src/
-│   │   ├── components/         # cart, common, layout, product, review
-│   │   ├── context/            # UserContext, CartContext
-│   │   ├── pages/              # Home, ProductDetail, Cart, Orders, OrderDetail
-│   │   ├── services/           # base URL gateway + endpoint product/cart/review/order
-│   │   └── styles/             # token, global, layout, beranda, katalog, keranjang, pesanan, ulasan
+│   │   ├── auth/               # AuthProvider, token store, context
+│   │   ├── components/         # auth, cart, common, layout, product, review
+│   │   ├── context/            # CartContext
+│   │   ├── pages/              # Home, ProductDetail, Cart, Orders, OrderDetail, Login
+│   │   ├── services/           # base URL gateway + endpoint product/cart/review/order/auth
+│   │   └── styles/             # token, global, layout, beranda, katalog, keranjang, pesanan, ulasan, auth
 │   └── README.md
 ├── product-service/            # Node.js/Express  — :3000
 │   ├── Dockerfile, .dockerignore
