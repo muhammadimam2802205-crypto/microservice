@@ -119,9 +119,23 @@ cd mi-pdsku
 docker compose up --build
 ```
 
-Tidak perlu menyalin `.env` atau mengisi `APP_KEY` secara manual: seluruh environment variable
-penting sudah diisi di `docker-compose.yml` (termasuk `APP_KEY` demo untuk cart-service dan
-order-service).
+Tidak perlu mengisi `APP_KEY` secara manual: seluruh environment variable penting sudah diisi di
+`docker-compose.yml` (termasuk `APP_KEY` demo untuk cart-service dan order-service). Satu hal
+yang wajib disiapkan adalah secret JWT untuk gateway:
+
+```bash
+cp .env.example .env
+# isi JWT_SECRET dengan hasil: node -p "require('crypto').randomBytes(32).toString('hex')"
+docker compose up --build
+```
+
+Tanpa `JWT_SECRET`, Docker Compose berhenti dengan pesan yang jelas. File `.env` tidak
+di-commit; `.env.example` hanya berisi nama variabelnya.
+
+**Hanya gateway yang membuka port ke host.** Port `3000`–`3003` dan port database tidak lagi
+dipetakan di `docker-compose.yml`, sehingga service hanya bisa dipanggil dari jaringan internal
+Docker. Ini yang membuat header identitas `X-User-Id`/`X-User-Role` dari gateway tidak bisa
+dipalsukan dari luar.
 
 **Migrasi berjalan otomatis.** Image order-service menjalankan `php artisan migrate --force`
 dengan retry terbatas (maksimal 20 percobaan × 3 detik) sebelum `php artisan serve`.
@@ -136,15 +150,16 @@ hanya dijalankan saat volume `product-db-data` masih kosong; lihat
 | Service | URL | Cek cepat |
 |---|---|---|
 | **API Gateway** | **http://localhost:8080** | `curl http://localhost:8080/health` |
-| order-service | http://localhost:3003 | `curl http://localhost:3003/health` |
-| product-service | http://localhost:3000 | `curl http://localhost:3000/healt` (perhatikan ejaan `healt` milik service asli) |
-| cart-service | http://localhost:3001 | `curl http://localhost:3001/carts/1` |
-| review-service | http://localhost:3002 | `curl http://localhost:3002/health` |
 | ecommerce-ui (opsional) | http://localhost:5173 | `npm run dev` di folder `ecommerce-ui` |
+| product-service | `http://product-services:3000` | hanya dari jaringan Docker |
+| cart-service | `http://cart-service:3001` | hanya dari jaringan Docker |
+| review-service | `http://review-service:3002` | hanya dari jaringan Docker |
+| order-service | `http://order-service:3003` | hanya dari jaringan Docker |
 
 > **Catatan penting:** `order-service` didaftarkan dengan `apiPrefix: ''`, sehingga endpoint
-> **tanpa** awalan `/api`. Gunakan `http://localhost:8080/orders` (lewat gateway) atau
-> `http://localhost:3003/orders` (langsung), bukan `/api/orders`.
+> **tanpa** awalan `/api`. Gunakan `http://localhost:8080/orders` (lewat gateway), bukan
+> `/api/orders`. Port service yang lama (`3000`–`3003`) sengaja ditutup agar gateway menjadi
+> satu-satunya pintu masuk.
 
 ### 2.4 Melihat status & log
 
@@ -179,8 +194,9 @@ npm run dev      # http://localhost:5173
 ```
 
 Halaman yang tersedia: katalog, detail produk + ulasan, keranjang, daftar pesanan, dan detail
-pesanan. Beranda memakai `GET /catalog` sehingga produk beserta rating diterima dalam satu
-request. Checkout di halaman keranjang memanggil `POST /orders`, lalu pesanan dapat dibayar dan
+pesanan. Panduan demo langkah demi langkah (login, 401/403, hak admin) ada di
+[`DEMO-AUTH.md`](DEMO-AUTH.md). Beranda memakai `GET /catalog` sehingga produk beserta rating
+diterima dalam satu request. Checkout di halaman keranjang memanggil `POST /orders`, lalu pesanan dapat dibayar dan
 dipantau dari halaman **Pesanan**. Base URL gateway dapat dioverride lewat `VITE_API_URL` di
 `.env` (lihat `ecommerce-ui/.env.example`). Detail alur dan struktur ada di
 `ecommerce-ui/README.md`.
@@ -202,12 +218,35 @@ sama; cukup ganti host/port menjadi `http://localhost:8080`.
 |---|---|---|---|
 | GET | `/health` | gateway | `{"status":"OK","service":"API Gateway"}`, tidak bergantung service lain |
 | GET | `/health/dependencies` | gateway | cek product, cart, review, order; `200` bila semua hidup, `503` bila ada yang mati |
-| GET | `/catalog` | product + review | agregasi produk + rating dalam satu response |
-| GET/POST/PUT/DELETE | `/products...` | product-service | proxy |
-| GET/POST/PUT/DELETE | `/carts...` | cart-service | proxy |
-| GET/POST/PUT/DELETE | `/reviews...` | review-service | proxy |
-| GET/POST/PATCH | `/orders...` | order-service | proxy |
+| GET | `/catalog` | product + review | agregasi produk + rating dalam satu response; publik |
+| POST | `/auth/login` | gateway | login username/password, mengembalikan token JWT (rate limit 10/menit) |
+| GET | `/auth/me` | gateway | profil pemilik token; butuh `Authorization: Bearer <token>` |
+| GET/POST/PUT/DELETE | `/products...` | product-service | GET publik; POST/PUT/PATCH/DELETE hanya admin |
+| GET/POST/PUT/DELETE | `/carts...` | cart-service | butuh login; `user_id` di path/body harus milik sendiri |
+| GET/POST/PUT/DELETE | `/reviews...` | review-service | GET publik; POST butuh login dan `user_id` milik sendiri |
+| GET/POST/PATCH | `/orders...` | order-service | butuh login; `user_id` di path/body harus milik sendiri |
 | OPTIONS | semua path | gateway | preflight CORS dijawab gateway |
+
+Akun demo (password sama untuk ketiganya: `rahasia123`):
+
+| Username | Nama | Role | ID |
+|---|---|---|---|
+| `budi` | Budi Santoso | customer | 1 |
+| `siti` | Siti Rahma | customer | 2 |
+| `admin` | Admin Toko | admin | 3 |
+
+Aturan akses memakai **default deny**: rute yang tidak tercantum di `gateway/policy.js` ditolak
+`404`. Rute publik hanya `GET /products...`, `GET /reviews/product/:id`, `/catalog`, dan `/health...`.
+
+```bash
+# Login
+curl -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"budi","password":"rahasia123"}'
+
+# Request berikutnya membawa token
+curl http://localhost:8080/auth/me -H "Authorization: Bearer <token>"
+```
 
 Pemetaan error gateway:
 
@@ -493,12 +532,15 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 | `ORDER_URL` | `http://localhost:3003` | base URL order-service (`http://order-service:3003` di compose) |
 | `CORS_ORIGIN` | 4 origin Vite default | origin yang diizinkan, dipisahkan koma; `*` hanya untuk tanpa credentials |
 | `UPSTREAM_TIMEOUT` | `5000` | timeout upstream dalam ms, di-clamp `1000`–`30000` |
+| `JWT_SECRET` | *(wajib)* | kunci HS256 untuk menandatangani token; gateway berhenti bila kosong |
+| `JWT_EXPIRES_IN` | `15m` | masa berlaku token (mis. `15m`, `8s`, atau detik) |
+| `LOGIN_LIMIT` | `10` | jumlah maksimum percobaan login per IP per menit |
 
 ### 4.3 Variabel penting di `docker-compose.yml`
 
 | Service | Variabel kunci |
 |---|---|
-| `gateway` | `PORT=8080`, `NODE_ENV=production`, `PRODUCT_URL=http://product-services:3000`, `CART_URL=http://cart-service:3001`, `REVIEW_URL=http://review-service:3002`, `ORDER_URL=http://order-service:3003`, `CORS_ORIGIN=<origin frontend>`, `UPSTREAM_TIMEOUT=5000` |
+| `gateway` | `PORT=8080`, `NODE_ENV=production`, `PRODUCT_URL=http://product-services:3000`, `CART_URL=http://cart-service:3001`, `REVIEW_URL=http://review-service:3002`, `ORDER_URL=http://order-service:3003`, `CORS_ORIGIN=<origin frontend>`, `UPSTREAM_TIMEOUT=5000`, `JWT_SECRET=${JWT_SECRET}` |
 | `order-service` | `APP_ENV=local`, `APP_DEBUG=true`, `APP_KEY=<demo base64>`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=debug`, `DB_HOST=order-db`, `DB_DATABASE=orderdb`, `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CART_SERVICE_BASE_URL=http://cart-service:3001`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `cart-service` | `APP_KEY=<demo base64>`, `APP_ENV=local`, `APP_DEBUG=true`, `LOG_CHANNEL=stderr`, `DB_HOST=cart-db` (pgsql), `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `review-service` | `HOST=0.0.0.0`, `PORT=3002`, `MONGO_URI=mongodb://appuser:apppassword@review-db:27017/?authSource=admin`, `PRODUCT_SERVICE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
@@ -532,14 +574,17 @@ Keputusan khusus API Gateway:
 
 11. **Proxy di root dengan `pathFilter`**, bukan `app.use('/products', proxy)`, agar prefix
     endpoint tidak terpotong dan kontrak API lama tetap sama.
-12. **Tanpa `express.json()`** di depan proxy supaya body request (termasuk Base64 gambar
-    produk) diteruskan apa adanya tanpa dibaca ulang gateway.
+12. **`express.json()` tidak dipasang global di depan proxy** supaya body request besar
+    (termasuk Base64 gambar produk) tidak dibaca ulang gateway. Body hanya dibaca oleh
+    `policy.js` untuk rute yang memeriksa `user_id` di body (batas 100 KB), lalu dikirim ulang
+    lewat `fixRequestBody`.
 13. **CORS terpusat** di gateway dan dipasang sebelum proxy; service lama tetap punya CORS
     sendiri untuk akses langsung saat debugging.
 14. **`GET /catalog` memakai `Promise.all`** untuk review per produk; kegagalan review
     diisolasi per produk (`rating: null`), sedangkan kegagalan product-service membalas error.
-15. **Port lama tetap dibuka.** Gateway menjadi pintu masuk utama, tetapi port `3000`–`3003`
-    tidak ditutup agar demo langsung dan rollback tidak terputus.
+15. **Hanya gateway yang membuka port ke host.** Akses langsung ke service dan database ditutup
+    di Docker Compose; header identitas `X-User-Id`/`X-User-Role` hanya diisi gateway setelah
+    token diverifikasi.
 
 ### 5.2 Keterbatasan yang disadari
 
@@ -548,10 +593,13 @@ Keputusan khusus API Gateway:
 - **Tanpa outbox/message broker**: pengosongan keranjang yang gagal tidak diulang otomatis;
   keranjang bisa berisi ulang.
 - **Tanpa retry** antar service: gangguan sesaat langsung menjadi `503`.
-- **Tanpa autentikasi/otorisasi**: `user_id` dipercaya dari body/path (di luar lingkup UTS).
+- **Kepemilikan objek di dalam service belum diperiksa.** Gateway hanya bisa memeriksa
+  `user_id` di URL/body. Untuk `PUT/DELETE /carts/items/:id` dan `/orders/:id`, service masih
+  perlu mencocokkan `X-User-Id` dengan pemilik baris (risiko OWASP API1/BOLA).
 - **Tanpa pagination** pada daftar pesanan user.
 - **Tanpa automated test**; regresi dijaga manual.
-- **Gateway tanpa autentikasi/rate limit**: pembatasan akses belum menjadi bagian tugas ini.
+- **Gateway memakai rate limit in-memory** (per IP, per instance); beberapa instance gateway
+  menghitung sendiri-sendiri.
 - **`GET /catalog` melakukan N+1 request internal** (satu review request per produk). Untuk
   jumlah produk besar perlu endpoint batch di review-service.
 - **Tanpa cache** di gateway: setiap request katalog selalu memanggil product-service dan

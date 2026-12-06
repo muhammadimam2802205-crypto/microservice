@@ -23,11 +23,19 @@ Frontend tidak lagi memanggil service individual. `src/services/api.js` memakai 
 
 | Aksi UI | Endpoint gateway |
 |---|---|
+| Login | `POST /auth/login` |
+| Profil pemilik token | `GET /auth/me` |
 | Beranda / katalog | `GET /catalog` (produk + rating dalam satu request) |
 | Detail produk | `GET /products/{id}` |
+| Hapus produk (admin) | `DELETE /products/{id}` |
 | Daftar ulasan produk | `GET /reviews/product/{id}` |
 | Keranjang | `GET/POST /carts`, `PUT/DELETE /carts/items/{id}`, `DELETE /carts/{userId}` |
 | Pesanan | `GET/POST /orders`, `GET /orders/{id}`, `PATCH /orders/{id}/pay` |
+
+Token login disimpan di `localStorage` dan ditempel otomatis oleh `request()` di
+`src/services/api.js` sebagai `Authorization: Bearer <token>`. Jawaban `401` untuk request yang
+membawa token akan menghapus sesi dan menampilkan pesan di halaman login. Halaman keranjang dan
+pesanan dijaga `RequireAuth`.
 
 `GET /catalog` menggabungkan data product-service dan review-service di gateway. Bila
 review-service mati, produk tetap tampil dengan label rating tidak tersedia.
@@ -36,12 +44,15 @@ review-service mati, produk tetap tampil dengan label rating tidak tersedia.
 
 | Route | Halaman |
 |---|---|
-| `/` | Beranda / daftar produk |
-| `/products/:id` | Detail produk dan ulasan |
-| `/cart` | Keranjang user aktif (checkout, lanjut belanja, kosongkan keranjang) |
-| `/orders` | Daftar pesanan user aktif dengan filter status |
-| `/orders/:id` | Detail pesanan dan pembayaran |
+| `/` | Beranda / daftar produk (publik) |
+| `/products/:id` | Detail produk dan ulasan (publik) |
+| `/login` | Halaman masuk |
+| `/cart` | Keranjang user aktif (butuh login) |
+| `/orders` | Daftar pesanan user aktif dengan filter status (butuh login) |
+| `/orders/:id` | Detail pesanan dan pembayaran (butuh login) |
 | `*` | Halaman tidak ditemukan |
+
+Akun demo: `budi`, `siti`, atau `admin`, semuanya dengan password `rahasia123`.
 
 ## Order-service
 
@@ -61,17 +72,19 @@ UI terhubung ke order-service untuk alur pesanan lengkap:
 
 ```
 src/
+├── auth/           # tokenStore, AuthContext, AuthProvider (login/logout/sesi)
 ├── components/
+│   ├── auth/       # RequireAuth (penjaga halaman)
 │   ├── cart/       # ringkasan keranjang, quantity stepper
 │   ├── common/     # komponen UI yang dipakai lintas halaman
-│   ├── layout/     # Layout, Header, Footer, UserSelector, CartBadge
+│   ├── layout/     # Layout, Header, Footer, CartBadge
 │   ├── product/    # kartu, grid, gambar, rating produk
 │   └── review/     # form review
-├── config/         # konstanta rute dan data demo
-├── context/        # UserContext (pemilih User 1–5) dan CartContext
-├── pages/          # satu file per route (beranda, detail produk, keranjang, pesanan)
-├── services/       # base URL dan endpoint product/cart/review/order
-├── styles/         # token desain, global, layout, beranda, katalog, keranjang, pesanan, ulasan
+├── config/         # konstanta rute
+├── context/        # CartContext
+├── pages/          # satu file per route (beranda, detail, login, keranjang, pesanan)
+├── services/       # base URL, token, dan endpoint product/cart/review/order/auth
+├── styles/         # token desain, global, layout, halaman, dan auth
 └── utils/          # format Rupiah/tanggal dan konversi gambar
 ```
 
