@@ -10,7 +10,10 @@
   },
   "scripts": {
     "start": "node --env-file=.env index.js",
-    "dev": "node --env-file=.env --watch index.js"
+    "dev": "node --env-file=.env --watch index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "stubs": "node tools/stubs.js",
+    "chaos": "node tools/chaos.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

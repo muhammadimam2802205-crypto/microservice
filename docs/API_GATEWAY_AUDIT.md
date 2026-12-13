@@ -147,6 +147,7 @@ sehingga kontrak API tidak berubah:
 | `/reviews` | `http://review-service:3002` | `GET /reviews/product/1` |
 | `/orders` | `http://order-service:3003` | `POST /orders` |
 | `/catalog` | agregasi product + review | `GET /catalog` |
+| `/health/circuits` | gateway (khusus admin) | keadaan circuit breaker |
 
 Karena prefix tidak boleh terpotong, proxy dipasang di root dengan `pathFilter`
 (`/products`, `/products/*`, dst.), bukan di-mount pada `app.use('/products', ...)`.
@@ -159,8 +160,14 @@ Karena prefix tidak boleh terpotong, proxy dipasang di root dengan `pathFilter`
 - **`GET /catalog`** mengambil produk lebih dulu, lalu review setiap produk secara paralel
   dengan `Promise.all`. Kegagalan review per produk tidak menggagalkan katalog
   (`rating: null`); kegagalan product-service membalas error JSON.
+- **Resilience berlapis** di `config.js`, `resilience.js`, `upstream.js`, `proxy.js`, dan
+  `catalog.js`, dari dalam ke luar: timeout → circuit breaker → retry → fallback.
+  Pemetaan status: kegagalan jaringan `502`, timeout `504`, breaker terbuka `503` +
+  `Retry-After`. Hanya GET yang diulang, dan hanya untuk kegagalan sementara
+  (koneksi gagal, 408/429/502/503/504).
 - **`GET /health`** gateway tidak bergantung pada service lain. Pemeriksaan dependency
-  tersedia terpisah di `GET /health/dependencies`.
+  tersedia terpisah di `GET /health/dependencies`; keadaan breaker di `GET /health/circuits`
+  (khusus admin).
 - **Logging** hanya mencatat method, path tanpa query string, status, dan durasi — tidak
   mencatat body, token, atau password.
 
@@ -181,7 +188,10 @@ Karena prefix tidak boleh terpotong, proxy dipasang di root dengan `pathFilter`
 | Body JSON rusak karena parser di gateway | tidak memasang `express.json()` |
 | Prefix path terpotong | `pathFilter` + proxy di root |
 | Review-service mati membuat katalog gagal | rating per produk di-`try/catch`, hasil `null` |
-| Service lambat menggantung request | timeout upstream (`UPSTREAM_TIMEOUT`, default 5 detik) |
+| Service lambat menggantung request | timeout berlapis: `PROXY_TIMEOUT_MS` di proxy, `UPSTREAM_TIMEOUT_MS` per percobaan dengan `REQUEST_BUDGET_MS` |
+| Service mati berulang membebani upstream | circuit breaker (`BREAKER_THRESHOLD`, `BREAKER_RESET_MS`) menolak cepat dengan `503` + `Retry-After` |
+| Kegagalan sementara terlihat pengguna | retry GET dengan full jitter; `Retry-After` dihormati |
+| Product-service mati saat katalog dibuka | data cadangan terakhir (`STALE_MAX_MS`), ditandai `meta.stale` dan `X-Cache: stale` |
 | Preflight CORS gagal | middleware `cors` dipasang sebelum proxy, method `OPTIONS` diizinkan |
 | Port 8080 bentrok | pesan error `EADDRINUSE` yang jelas saat startup |
 
@@ -201,8 +211,10 @@ Verifikasi dilakukan pada 29 November 2026.
 | Proxy `GET/POST/PUT/PATCH/DELETE` | method, path, `Content-Type`, `Authorization`, dan body utuh |
 | Prefix path | tidak terpotong (`/carts/items/5` tetap `/carts/items/5`) |
 | Endpoint tidak dikenal | `404` JSON |
-| Upstream mati (`ECONNREFUSED`) | `503` JSON |
-| Upstream menggantung | `504` JSON setelah `UPSTREAM_TIMEOUT` |
+| Upstream mati (`ECONNREFUSED`) | `502` JSON (kegagalan jaringan) |
+| Upstream menggantung | `504` JSON setelah `PROXY_TIMEOUT_MS` (proxy) atau `UPSTREAM_TIMEOUT_MS` (agregasi) |
+| Circuit breaker terbuka | `503` JSON + `Retry-After`, service tidak disentuh |
+| `/catalog` saat product mati dengan cadangan | `200`, `meta.stale: true`, `X-Cache: stale` |
 | Preflight origin diizinkan | `204` + header CORS |
 | Preflight origin ditolak | `204` tanpa `Access-Control-Allow-Origin` |
 
@@ -216,7 +228,7 @@ kegagalan dapat dipastikan. Setelah Docker pulih, seluruh stack dijalankan denga
 | `GET /health`, `GET /health/dependencies` | `200`, keempat dependency `up` |
 | `GET /catalog` (10 produk nyata) | `200`, `rating` terisi |
 | `review-service` dihentikan → `GET /catalog` | `200`, `rating: null`; pulih setelah start |
-| `product-services` dihentikan → `/catalog`, `/products` | `503` JSON; `/carts/1` tetap `200` |
+| `product-services` dihentikan → `/catalog`, `/products` | `502` JSON (atau `200` stale bila cadangan tersedia); `/carts/1` tetap `200` |
 | `POST /carts` → `PUT /carts/items/{id}` | `201` → `200` |
 | `POST /reviews` → `DELETE /reviews/{id}` | `201` → `200` |
 | `POST /orders` → `PATCH /orders/{id}/pay` | `201 PENDING` → `200 PAID`, keranjang kosong |

@@ -218,6 +218,7 @@ sama; cukup ganti host/port menjadi `http://localhost:8080`.
 |---|---|---|---|
 | GET | `/health` | gateway | `{"status":"OK","service":"API Gateway"}`, tidak bergantung service lain |
 | GET | `/health/dependencies` | gateway | cek product, cart, review, order; `200` bila semua hidup, `503` bila ada yang mati |
+| GET | `/health/circuits` | gateway | keadaan circuit breaker tiap service; **khusus admin** |
 | GET | `/catalog` | product + review | agregasi produk + rating dalam satu response; publik |
 | POST | `/auth/login` | gateway | login username/password, mengembalikan token JWT (rate limit 10/menit) |
 | GET | `/auth/me` | gateway | profil pemilik token; butuh `Authorization: Bearer <token>` |
@@ -253,9 +254,10 @@ Pemetaan error gateway:
 | Kondisi | Status |
 |---|---|
 | Endpoint tidak dikenal | `404` |
-| Service mati / `ECONNREFUSED` | `503` |
-| Service timeout | `504` |
-| Respons upstream tidak valid / error upstream | `502` |
+| Service timeout | `504` (proxy & panggilan gateway sendiri) |
+| Service mati / koneksi diputus / error upstream | `502` |
+| Circuit breaker sedang terbuka | `503` + header `Retry-After` |
+| `4xx` dari service (mis. produk tidak ada) | diteruskan apa adanya |
 
 #### `GET /catalog`
 
@@ -278,14 +280,62 @@ curl http://localhost:8080/catalog
       "created_at": "2026-10-30T10:00:00.000Z",
       "rating": { "average_rating": 4.5, "total_reviews": 2 }
     }
-  ]
+  ],
+  "meta": { "stale": false, "degraded": [] }
 }
 ```
 
 - Rating diambil paralel (`Promise.all`) dari `GET /reviews/product/{id}`.
-- Bila review-service gagal untuk sebuah produk, produk tetap dikirim dengan `"rating": null`.
-- Bila product-service gagal, gateway membalas JSON error (`502`/`503`/`504`), bukan katalog
-  setengah jadi.
+- Bila review-service gagal untuk sebuah produk, produk tetap dikirim dengan `"rating": null`
+  dan `meta.degraded` berisi `["review-service"]`.
+- Bila product-service gagal setelah semua percobaan habis, gateway memakai salinan katalog
+  terakhir di memori: `meta.stale` menjadi `true` dan header `X-Cache: stale` dikirim.
+  Tanpa salinan, gateway membalas JSON error (`502`/`504`), bukan katalog setengah jadi.
+- Panggilan ke service memakai timeout, retry (GET saja), dan circuit breaker; lihat bagian
+  [Resilience](#resilience-timeout-retry-circuit-breaker-fallback).
+
+#### Resilience: timeout, retry, circuit breaker, fallback
+
+Empat pola dipasang berlapis di gateway, dari dalam ke luar: **timeout → circuit breaker →
+retry → fallback**.
+
+| Lapisan | Berkas | Perilaku |
+|---|---|---|
+| Timeout | `proxy.js`, `upstream.js` | request yang diteruskan proxy dibatasi `PROXY_TIMEOUT_MS`; panggilan gateway sendiri dibatasi `UPSTREAM_TIMEOUT_MS` per percobaan |
+| Circuit breaker | `resilience.js`, `upstream.js` | kegagalan berturut-turut (`BREAKER_THRESHOLD`) membuka breaker selama `BREAKER_RESET_MS`; request ditolak `503` + `Retry-After` tanpa menyentuh service |
+| Retry | `resilience.js`, `upstream.js` | hanya GET; koneksi gagal dan status 408/429/502/503/504; full jitter, `Retry-After` dihormati, semua percobaan berbagi `REQUEST_BUDGET_MS` |
+| Fallback | `catalog.js` | rating `null` bila review gagal; salinan katalog terakhir (maksimal `STALE_MAX_MS`) bila product gagal |
+
+Status 500 dan seluruh 4xx tidak diulang dan tidak dihitung gagal, karena service-nya masih
+bekerja; jawaban 404 diteruskan apa adanya sehingga tidak membuka breaker.
+
+Menguji tanpa merusak service asli:
+
+```bash
+cd gateway
+
+# service palsu: product :3000, review :3002
+node tools/stubs.js
+
+# proxy pengacau di depan tiap service
+node tools/chaos.js --target http://localhost:3000 --port 3100
+node tools/chaos.js --target http://localhost:3002 --port 3102
+
+# jalankan gateway menghadap chaos
+PRODUCT_URL=http://localhost:3100 REVIEW_URL=http://localhost:3102 npm start
+
+# buat review-service lambat 3 detik
+curl -X POST http://localhost:3102/__chaos -H "Content-Type: application/json" \
+  -d '{"mode":"slow","delayMs":3000}'
+
+# kembalikan ke normal
+curl -X POST http://localhost:3102/__chaos -H "Content-Type: application/json" -d '{"mode":"ok"}'
+```
+
+`npm test` menjalankan uji unit pola resilience dan uji skenario memakai gateway sungguhan
+sebagai proses anak, lengkap dengan stubs dan chaos.
+
+> Chaos hanya untuk latihan. Jangan dijalankan di server sungguhan.
 
 ### 3.2 Ringkasan endpoint order-service
 
@@ -520,7 +570,7 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 | `CART_SERVICE_TIMEOUT` | `5` | detik, di-clamp maksimal 5 |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,...` | origin frontend yang diizinkan (dipisahkan koma) |
 
-### 4.2 gateway (`gateway/index.js`)
+### 4.2 gateway (`gateway/config.js`)
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -531,7 +581,15 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 | `REVIEW_URL` | `http://localhost:3002` | base URL review-service (`http://review-service:3002` di compose) |
 | `ORDER_URL` | `http://localhost:3003` | base URL order-service (`http://order-service:3003` di compose) |
 | `CORS_ORIGIN` | 4 origin Vite default | origin yang diizinkan, dipisahkan koma; `*` hanya untuk tanpa credentials |
-| `UPSTREAM_TIMEOUT` | `5000` | timeout upstream dalam ms, di-clamp `1000`–`30000` |
+| `PROXY_TIMEOUT_MS` | `3000` | batas diam saat request diteruskan proxy |
+| `UPSTREAM_TIMEOUT_MS` | `800` | batas satu percobaan panggilan gateway ke service |
+| `UPSTREAM_RETRIES` | `2` | jumlah pengulangan, di luar percobaan pertama |
+| `RETRY_BASE_MS` | `100` | dasar jeda backoff |
+| `RETRY_CAP_MS` | `1000` | batas atas jeda backoff |
+| `REQUEST_BUDGET_MS` | `2500` | batas total semua percobaan satu request |
+| `BREAKER_THRESHOLD` | `5` | jumlah gagal berturut-turut sebelum breaker terbuka |
+| `BREAKER_RESET_MS` | `10000` | lama breaker terbuka sebelum mencoba lagi |
+| `STALE_MAX_MS` | `600000` | umur maksimum data cadangan katalog |
 | `JWT_SECRET` | *(wajib)* | kunci HS256 untuk menandatangani token; gateway berhenti bila kosong |
 | `JWT_EXPIRES_IN` | `15m` | masa berlaku token (mis. `15m`, `8s`, atau detik) |
 | `LOGIN_LIMIT` | `10` | jumlah maksimum percobaan login per IP per menit |
@@ -540,7 +598,7 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 
 | Service | Variabel kunci |
 |---|---|
-| `gateway` | `PORT=8080`, `NODE_ENV=production`, `PRODUCT_URL=http://product-services:3000`, `CART_URL=http://cart-service:3001`, `REVIEW_URL=http://review-service:3002`, `ORDER_URL=http://order-service:3003`, `CORS_ORIGIN=<origin frontend>`, `UPSTREAM_TIMEOUT=5000`, `JWT_SECRET=${JWT_SECRET}` |
+| `gateway` | `PORT=8080`, `NODE_ENV=production`, `PRODUCT_URL=http://product-services:3000`, `CART_URL=http://cart-service:3001`, `REVIEW_URL=http://review-service:3002`, `ORDER_URL=http://order-service:3003`, `CORS_ORIGIN=<origin frontend>`, `PROXY_TIMEOUT_MS=3000`, `REQUEST_BUDGET_MS=2500`, `JWT_SECRET=${JWT_SECRET}` |
 | `order-service` | `APP_ENV=local`, `APP_DEBUG=true`, `APP_KEY=<demo base64>`, `LOG_CHANNEL=stderr`, `LOG_LEVEL=debug`, `DB_HOST=order-db`, `DB_DATABASE=orderdb`, `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CART_SERVICE_BASE_URL=http://cart-service:3001`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `cart-service` | `APP_KEY=<demo base64>`, `APP_ENV=local`, `APP_DEBUG=true`, `LOG_CHANNEL=stderr`, `DB_HOST=cart-db` (pgsql), `PRODUCT_SERVICE_BASE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
 | `review-service` | `HOST=0.0.0.0`, `PORT=3002`, `MONGO_URI=mongodb://appuser:apppassword@review-db:27017/?authSource=admin`, `PRODUCT_SERVICE_URL=http://product-services:3000`, `CORS_ALLOWED_ORIGINS=<origin frontend>` |
@@ -560,8 +618,9 @@ product-service `GET/POST/PUT/DELETE /products`, cart-service `POST /carts`,
 3. **Cart clear best effort**: pesanan yang sudah tersimpan tidak dibatalkan bila pengosongan
    keranjang gagal; kegagalan dicatat sebagai `Log::warning` dan response tetap `201`.
 4. **Stok hanya diperiksa, tidak dikurangi** (di luar lingkup UTS).
-5. **Timeout 5 detik, tanpa retry otomatis** pada panggilan antar service — retry berisiko
-   menggandakan checkout.
+5. **Timeout + retry terbatas** pada panggilan antar service: cart-service dan review-service
+   memakai timeout 1 detik dan satu kali retry untuk GET. order-service tetap timeout 5 detik
+   **tanpa retry** karena retry berisiko menggandakan checkout.
 6. **Pemetaan error eksplisit** lewat exception khusus: 404/409/503/500 terpisah; detail
    teknis hanya saat `APP_DEBUG=true`.
 7. **Client HTTP di `app/Clients/`** agar lapisan "client" terpisah dari service.
@@ -585,6 +644,9 @@ Keputusan khusus API Gateway:
 15. **Hanya gateway yang membuka port ke host.** Akses langsung ke service dan database ditutup
     di Docker Compose; header identitas `X-User-Id`/`X-User-Role` hanya diisi gateway setelah
     token diverifikasi.
+16. **Resilience berlapis di gateway** (`config.js`, `resilience.js`, `upstream.js`, `proxy.js`,
+    `catalog.js`): timeout → circuit breaker → retry → fallback. Retry hanya untuk GET dan
+    status sementara; semua percobaan berbagi satu `REQUEST_BUDGET_MS`.
 
 ### 5.2 Keterbatasan yang disadari
 
@@ -592,7 +654,8 @@ Keputusan khusus API Gateway:
 - **Tidak ada pengurangan stok** → kemungkinan oversell pada request bersamaan.
 - **Tanpa outbox/message broker**: pengosongan keranjang yang gagal tidak diulang otomatis;
   keranjang bisa berisi ulang.
-- **Tanpa retry** antar service: gangguan sesaat langsung menjadi `503`.
+- **order-service tanpa retry** antar service: gangguan sesaat pada panggilan product/cart
+  langsung menjadi `503`; service lain sudah memakai retry GET terbatas.
 - **Kepemilikan objek di dalam service belum diperiksa.** Gateway hanya bisa memeriksa
   `user_id` di URL/body. Untuk `PUT/DELETE /carts/items/:id` dan `/orders/:id`, service masih
   perlu mencocokkan `X-User-Id` dengan pemilik baris (risiko OWASP API1/BOLA).
@@ -602,9 +665,9 @@ Keputusan khusus API Gateway:
   menghitung sendiri-sendiri.
 - **`GET /catalog` melakukan N+1 request internal** (satu review request per produk). Untuk
   jumlah produk besar perlu endpoint batch di review-service.
-- **Tanpa cache** di gateway: setiap request katalog selalu memanggil product-service dan
-  review-service.
-- **Tanpa retry** di gateway; gangguan sesaat langsung dipetakan menjadi `502`/`503`/`504`.
+- **Cache gateway hanya untuk fallback**: salinan katalog terakhir disimpan di memori, bukan
+  cache respons penuh. Setiap request tetap memanggil service selama service sehat.
+- **Retry gateway hanya untuk GET**; request yang mengubah data tidak pernah diulang otomatis.
 
 ### 5.3 Deviasi sadar dari contoh soal
 
@@ -721,16 +784,21 @@ langsung, mis. `POST /carts`, `PUT /carts/items/{id}`, `POST /reviews`, `POST /o
 ### 7.3 Skenario kegagalan
 
 ```bash
-# Review mati: katalog tetap 200, rating menjadi null
+# Review mati: katalog tetap 200, rating menjadi null, meta.degraded terisi
 docker compose stop review-service
 curl http://localhost:8080/catalog
 docker compose start review-service
 
-# Product mati: katalog membalas error JSON (503)
+# Product mati: katalog memakai salinan terakhir (200, meta.stale) bila sudah pernah
+# berhasil; tanpa salinan gateway membalas 502. Endpoint /products juga 502.
 docker compose stop product-services
 curl -i http://localhost:8080/catalog
 docker compose start product-services
 ```
+
+Kegagalan berulang membuka circuit breaker: request berikutnya dijawab `503` +
+`Retry-After` tanpa menyentuh service. Keadaan breaker dapat dilihat admin di
+`GET /health/circuits`.
 
 ### 7.4 CORS preflight
 
@@ -772,11 +840,18 @@ kegagalan. Setelah itu seluruh stack dijalankan dengan `docker compose up --buil
   `POST /reviews` (`201`), `POST /orders` (`201`, `PENDING`),
   `PATCH /orders/{id}/pay` (`200`, `PAID`), `DELETE /reviews/{id}` (`200`), dan
   `DELETE /carts/{id}` (`200`). Keranjang otomatis kosong setelah checkout.
-- Saat `product-services` dihentikan: `/catalog` dan `/products` membalas `503` JSON,
-  sementara `/carts/1` tetap `200` karena cart-service tidak memanggil product saat baca.
+- Saat `product-services` dihentikan: `/catalog` memakai salinan terakhir (`200`, `meta.stale`)
+  bila sudah pernah berhasil, atau `502` JSON bila belum ada salinan; `/products` membalas
+  `502`, sementara `/carts/1` tetap `200` karena cart-service tidak memanggil product saat baca.
 - Preflight CORS origin `http://localhost:5173` → `204` + header; origin asing → `204`
   tanpa header CORS dan tidak diteruskan ke service.
 - Regression langsung ke port lama `3000`–`3003` → semuanya `200`; port tetap terbuka.
+
+Uji otomatis resilience ada di `gateway/test/`. `npm test` di folder `gateway` menjalankan
+35 uji (21 unit pola + 14 skenario gateway sungguhan dengan stubs dan chaos) dan seluruhnya
+lolos. Smoke test manual juga dijalankan terhadap `npm start` dengan stubs: `/health` `200`,
+`/catalog` `200` dengan 3 produk dan rating, `/health/dependencies` `503` saat cart/order
+mati, serta `/health/circuits` `200` setelah login admin.
 
 > Catatan: request tulis harus menyertakan `Content-Type: application/json` **dan** body JSON
 > valid. Laravel membalas redirect `302` bila validasi gagal pada request yang tidak meminta

@@ -47,6 +47,7 @@ services:
       DB_USERNAME: appuser
       DB_PASSWORD: apppassword
       PRODUCT_SERVICE_BASE_URL: http://product-services:3000
+      PRODUCT_SERVICE_TIMEOUT: 1
     depends_on:
       cart-db:
         condition: service_healthy
@@ -157,7 +158,15 @@ services:
       REVIEW_URL: http://review-service:3002
       ORDER_URL: http://order-service:3003
       CORS_ORIGIN: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
-      UPSTREAM_TIMEOUT: 5000
+      PROXY_TIMEOUT_MS: 3000
+      UPSTREAM_TIMEOUT_MS: 800
+      UPSTREAM_RETRIES: 2
+      RETRY_BASE_MS: 100
+      RETRY_CAP_MS: 1000
+      REQUEST_BUDGET_MS: 2500
+      BREAKER_THRESHOLD: 5
+      BREAKER_RESET_MS: 10000
+      STALE_MAX_MS: 600000
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET belum diisi di file .env}
     depends_on:
       product-services:

@@ -17,6 +17,7 @@ export default function HomePage() {
   const [error, setError] = useState(null)
   const [ratings, setRatings] = useState({})
   const [ratingsLoading, setRatingsLoading] = useState(true)
+  const [meta, setMeta] = useState({ stale: false, degraded: [] })
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -40,14 +41,16 @@ export default function HomePage() {
       setError(null)
       setRatings({})
       setRatingsLoading(true)
+      setMeta({ stale: false, degraded: [] })
 
       try {
         // Satu request ke gateway: produk beserta rating-nya.
-        const { products: list, ratings: nextRatings } = await getCatalog()
+        const { products: list, ratings: nextRatings, meta: nextMeta } = await getCatalog()
         if (ignore) return
 
         setProducts(list)
         setRatings(nextRatings)
+        setMeta(nextMeta)
         setRatingsLoading(false)
         setStatus('ready')
       } catch (requestError) {
@@ -85,6 +88,13 @@ export default function HomePage() {
           </div>
 
           <CategoryBar count={status === 'ready' ? products.length : undefined} />
+
+          {status === 'ready' && meta.stale && (
+            <p className="notice catalog__notice" role="status">
+              Daftar produk ditampilkan dari data terakhir yang tersimpan. Stok dan harga mungkin
+              belum yang terbaru.
+            </p>
+          )}
 
           {status === 'loading' && (
             <div className="product-grid" aria-hidden="true">

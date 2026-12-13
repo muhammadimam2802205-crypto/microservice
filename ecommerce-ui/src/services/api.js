@@ -127,6 +127,7 @@ export async function getProducts() {
 /**
  * Katalog teragregasi dari gateway: produk + rating dalam satu request.
  * Rating `null` berarti review-service tidak dapat dihubungi.
+ * `meta.stale` berarti daftar produk berasal dari cadangan gateway.
  */
 export async function getCatalog() {
   const body = await request(ENDPOINTS.catalog())
@@ -143,7 +144,11 @@ export async function getCatalog() {
       : { status: 'error', summary: null }
   }
 
-  return { products, ratings }
+  return {
+    products,
+    ratings,
+    meta: body?.meta ?? { stale: false, degraded: [] },
+  }
 }
 
 export async function getProduct(id) {

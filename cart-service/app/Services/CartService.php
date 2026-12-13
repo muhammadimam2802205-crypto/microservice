@@ -31,6 +31,13 @@ class CartService
         int $productId,
         int $quantity
     ): CartItem {
+        // Pastikan produk benar-benar ada sebelum disimpan. Kalau service-nya
+        // bermasalah, ProductServiceUnavailable dilempar dan controller
+        // menjawab 503, bukan berpura-pura produknya tidak ada.
+        if (!$this->productService->exists($productId)) {
+            throw new ProductNotFoundException($productId);
+        }
+
         $item = CartItem::firstOrNew([
             'user_id' => $userId,
             'product_id' => $productId,

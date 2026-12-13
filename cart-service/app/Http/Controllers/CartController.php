@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\CartItemNotFoundException;
 use App\Exceptions\ProductNotFoundException;
+use App\Exceptions\ProductServiceUnavailable;
 use App\Http\Requests\AddCartItemRequest;
 use App\Http\Requests\UpdateCartItemRequest;
 use App\Services\CartService;
@@ -52,6 +53,10 @@ class CartController extends Controller
             return response()->json([
                 'message' => $e->getMessage(),
             ], 404);
+        } catch (ProductServiceUnavailable $e) {
+            return response()->json([
+                'message' => 'product-service sedang bermasalah, coba lagi nanti',
+            ], 503);
         } catch (Throwable $e) {
             return $this->errorResponse($e, 'menambahkan item');
         }

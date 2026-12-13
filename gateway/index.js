@@ -1,9 +1,14 @@
 import cors from 'cors'
 import express from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware'
+import { fixRequestBody } from 'http-proxy-middleware'
 import { authenticate, login, rejectUnauthenticated } from './auth.js'
+import { catalog } from './catalog.js'
+import { config } from './config.js'
+import { sendFailure } from './failures.js'
 import { authorize } from './policy.js'
+import { serviceProxy } from './proxy.js'
+import { upstreams } from './upstream.js'
 
 /**
  * API Gateway satu pintu masuk untuk seluruh microservices e-commerce.
@@ -11,47 +16,10 @@ import { authorize } from './policy.js'
  * Tanggung jawab gateway hanya dua: meneruskan request (reverse proxy) dan
  * menggabungkan data presentasi di `GET /catalog`. Aturan bisnis tetap berada
  * di service masing-masing.
+ *
+ * Empat pola resilience dipasang berlapis, dari dalam ke luar:
+ * timeout -> circuit breaker -> retry -> fallback.
  */
-
-const PORT = Number(process.env.PORT) || 8080
-const NODE_ENV = process.env.NODE_ENV || 'development'
-const UPSTREAM_TIMEOUT = clamp(
-  Number(process.env.UPSTREAM_TIMEOUT) || 5000,
-  1000,
-  30000,
-)
-
-const SERVICES = {
-  products: {
-    name: 'Product service',
-    url: normalizeBaseUrl(process.env.PRODUCT_URL, 'http://localhost:3000'),
-    prefix: '/products',
-  },
-  carts: {
-    name: 'Cart service',
-    url: normalizeBaseUrl(process.env.CART_URL, 'http://localhost:3001'),
-    prefix: '/carts',
-  },
-  reviews: {
-    name: 'Review service',
-    url: normalizeBaseUrl(process.env.REVIEW_URL, 'http://localhost:3002'),
-    prefix: '/reviews',
-  },
-  orders: {
-    name: 'Order service',
-    url: normalizeBaseUrl(process.env.ORDER_URL, 'http://localhost:3003'),
-    prefix: '/orders',
-  },
-}
-
-const DEFAULT_CORS_ORIGINS = [
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:4173',
-  'http://127.0.0.1:4173',
-]
-
-const LOCAL_ORIGIN_PATTERN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
 const app = express()
 
@@ -139,10 +107,10 @@ app.get('/health', (_req, res) => {
 // Pemeriksaan dependency terpisah agar /health tetap ringan dan mandiri.
 app.get('/health/dependencies', async (_req, res) => {
   const checks = await Promise.all([
-    probe(`${SERVICES.products.url}/healt`, SERVICES.products.name),
-    probe(`${SERVICES.carts.url}/carts/1`, SERVICES.carts.name),
-    probe(`${SERVICES.reviews.url}/health`, SERVICES.reviews.name),
-    probe(`${SERVICES.orders.url}/health`, SERVICES.orders.name),
+    probe(`${config.services.product.url}/healt`, config.services.product.name),
+    probe(`${config.services.cart.url}/carts/1`, config.services.cart.name),
+    probe(`${config.services.review.url}/health`, config.services.review.name),
+    probe(`${config.services.order.url}/health`, config.services.order.name),
   ])
 
   const dependencies = Object.fromEntries(
@@ -159,78 +127,6 @@ app.get('/health/dependencies', async (_req, res) => {
     service: 'API Gateway',
     dependencies,
   })
-})
-
-// ---------------------------------------------------------------------------
-// Aggregation: GET /catalog
-// ---------------------------------------------------------------------------
-
-app.get('/catalog', async (_req, res) => {
-  try {
-    const productsBody = await fetchJson(
-      `${SERVICES.products.url}/products`,
-      SERVICES.products.name,
-    )
-
-    if (!Array.isArray(productsBody?.data)) {
-      throw new UpstreamError(
-        `${SERVICES.products.name} mengembalikan respons yang tidak sesuai kontrak`,
-        502,
-      )
-    }
-
-    // Review diambil paralel; kegagalan satu produk tidak menggagalkan katalog.
-    const data = await Promise.all(
-      productsBody.data.map(async (product) => {
-        let rating = null
-
-        try {
-          const reviewBody = await fetchJson(
-            `${SERVICES.reviews.url}/reviews/product/${encodeURIComponent(product.id)}`,
-            SERVICES.reviews.name,
-          )
-          const summary = reviewBody?.data?.summary
-
-          if (summary) {
-            rating = {
-              average_rating: toNumber(summary.average_rating),
-              total_reviews: toNumber(summary.total_reviews),
-            }
-          }
-        } catch (error) {
-          log('warn', 'review tidak tersedia untuk produk', {
-            product_id: product.id,
-            error: error.message,
-          })
-        }
-
-        return {
-          ...product,
-          rating,
-        }
-      }),
-    )
-
-    res.json({
-      message: 'Berhasil mengambil katalog',
-      data,
-    })
-  } catch (error) {
-    if (error instanceof UpstreamError) {
-      log('error', 'gagal mengambil katalog', {
-        status: error.status,
-        error: error.message,
-      })
-
-      return res.status(error.status).json({ message: error.message })
-    }
-
-    log('error', 'gagal mengambil katalog', { error: error.message })
-
-    return res.status(502).json({
-      message: 'Gagal mengambil katalog dari service terkait',
-    })
-  }
 })
 
 // ---------------------------------------------------------------------------
@@ -259,6 +155,24 @@ app.use(authenticate)
 app.use(authorize)
 
 // ---------------------------------------------------------------------------
+// Circuit breaker: keadaan semua breaker, khusus admin (aturannya di policy.js)
+// ---------------------------------------------------------------------------
+
+app.get('/health/circuits', (_req, res) => {
+  res.json({
+    message: 'Berhasil',
+    data: Object.values(upstreams).map((upstream) => upstream.breaker.snapshot()),
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Aggregation: GET /catalog
+// ---------------------------------------------------------------------------
+
+// Endpoint gabungan yang dikerjakan gateway sendiri.
+app.use(catalog)
+
+// ---------------------------------------------------------------------------
 // Reverse proxy
 // ---------------------------------------------------------------------------
 
@@ -278,68 +192,16 @@ function forwardIdentity(proxyReq, req) {
   fixRequestBody(proxyReq, req)
 }
 
-// Dipasang di root + pathFilter agar prefix path tidak terpotong.
-for (const service of Object.values(SERVICES)) {
-  app.use(
-    createProxyMiddleware({
-      target: service.url,
-      changeOrigin: true,
-      xfwd: true,
-      proxyTimeout: UPSTREAM_TIMEOUT + 2000,
-      pathFilter: (pathname) =>
-        pathname === service.prefix ||
-        pathname.startsWith(`${service.prefix}/`),
-      on: {
-        proxyReq: (proxyReq, req, res) => {
-          forwardIdentity(proxyReq, req)
+// Path di sebelah kiri diteruskan ke service di sebelah kanan (lihat config.js).
+const routes = {
+  '/products': 'product',
+  '/carts': 'cart',
+  '/reviews': 'review',
+  '/orders': 'order',
+}
 
-          const timer = setTimeout(() => {
-            if (res.headersSent) {
-              res.destroy?.()
-              return
-            }
-
-            log('error', 'proxy timeout', {
-              service: service.name,
-              method: req.method,
-              path: (req.originalUrl || req.url || '').split('?')[0],
-              status: 504,
-            })
-
-            sendJson(res, 504, {
-              message: `${service.name} tidak merespons dalam ${UPSTREAM_TIMEOUT} ms`,
-            })
-            proxyReq.destroy()
-          }, UPSTREAM_TIMEOUT)
-
-          timer.unref?.()
-
-          const clear = () => clearTimeout(timer)
-          res.once('finish', clear)
-          res.once('close', clear)
-          proxyReq.once('close', clear)
-        },
-        error: (error, req, res) => {
-          if (res.headersSent) {
-            return res.writableEnded ? undefined : res.end()
-          }
-
-          const { status, message } = classifyProxyError(error, service.name)
-
-          log('error', 'proxy gagal', {
-            service: service.name,
-            method: req.method,
-            path: (req.originalUrl || req.url || '').split('?')[0],
-            status,
-            error: error.message,
-            code: error.code ?? null,
-          })
-
-          sendJson(res, status, { message })
-        },
-      },
-    }),
-  )
+for (const [path, service] of Object.entries(routes)) {
+  app.use(serviceProxy({ path, service, forwardIdentity, log }))
 }
 
 // ---------------------------------------------------------------------------
@@ -353,6 +215,13 @@ app.use((req, res) => {
 })
 
 app.use((error, req, res, _next) => {
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Body request harus berupa JSON yang valid' })
+  }
+
+  logFailure(error, req)
+  if (sendFailure(res, error)) return
+
   log('error', 'error tidak tertangani', {
     method: req.method,
     path: (req.originalUrl || req.url || '').split('?')[0],
@@ -372,13 +241,18 @@ app.use((error, req, res, _next) => {
 // Startup
 // ---------------------------------------------------------------------------
 
-const server = app.listen(PORT, () => {
+const server = app.listen(config.port, () => {
   log('info', 'API Gateway berjalan', {
-    port: PORT,
-    environment: NODE_ENV,
-    upstream_timeout_ms: UPSTREAM_TIMEOUT,
+    port: config.port,
+    environment: config.environment,
+    proxy_timeout_ms: config.proxyTimeoutMs,
+    upstream_timeout_ms: config.upstreamTimeoutMs,
+    request_budget_ms: config.budgetMs,
+    retries: config.retries,
+    breaker_threshold: config.breakerThreshold,
+    breaker_reset_ms: config.breakerResetMs,
     services: Object.fromEntries(
-      Object.entries(SERVICES).map(([key, service]) => [
+      Object.entries(config.services).map(([key, service]) => [
         key,
         { url: service.url, prefix: service.prefix },
       ]),
@@ -388,7 +262,7 @@ const server = app.listen(PORT, () => {
 
 server.on('error', (error) => {
   if (error.code === 'EADDRINUSE') {
-    log('error', `Port ${PORT} sudah dipakai`, { error: error.message })
+    log('error', `Port ${config.port} sudah dipakai`, { error: error.message })
   } else {
     log('error', 'API Gateway gagal berjalan', { error: error.message })
   }
@@ -411,62 +285,31 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 // Helper
 // ---------------------------------------------------------------------------
 
-class UpstreamError extends Error {
-  constructor(message, status) {
-    super(message)
-    this.name = 'UpstreamError'
-    this.status = status
-  }
-}
-
-async function fetchJson(url, serviceName) {
-  let response
-
-  try {
-    response = await fetch(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
+function logFailure(error, req) {
+  if (error.name === 'CircuitOpenError') {
+    log('warn', 'circuit breaker menolak request', {
+      service: error.service,
+      method: req.method,
+      path: (req.originalUrl || req.url || '').split('?')[0],
+      retry_after_ms: Math.round(error.retryAfterMs),
     })
-  } catch (error) {
-    if (error.name === 'TimeoutError' || error.name === 'AbortError') {
-      throw new UpstreamError(
-        `${serviceName} tidak merespons dalam ${UPSTREAM_TIMEOUT} ms`,
-        504,
-      )
-    }
-
-    throw new UpstreamError(`${serviceName} tidak dapat dihubungi`, 503)
+  } else if (error.name === 'UpstreamError') {
+    log('warn', 'upstream gagal', {
+      service: error.service,
+      code: error.code,
+      status: error.status,
+      method: req.method,
+      path: (req.originalUrl || req.url || '').split('?')[0],
+      error: error.message,
+    })
   }
-
-  const text = await response.text()
-  let body = null
-
-  if (text) {
-    try {
-      body = JSON.parse(text)
-    } catch {
-      throw new UpstreamError(
-        `${serviceName} mengembalikan respons yang tidak valid`,
-        502,
-      )
-    }
-  }
-
-  if (!response.ok) {
-    throw new UpstreamError(
-      `${serviceName} membalas HTTP ${response.status}`,
-      502,
-    )
-  }
-
-  return body
 }
 
 async function probe(url, serviceName) {
   try {
     const response = await fetch(url, {
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT),
+      signal: AbortSignal.timeout(Math.max(config.upstreamTimeoutMs, 1000)),
     })
 
     // 404 tetap berarti service hidup dan bisa dihubungi.
@@ -480,47 +323,23 @@ async function probe(url, serviceName) {
   }
 }
 
-function classifyProxyError(error, serviceName) {
-  const code = error?.code
-
-  if (code === 'ETIMEDOUT' || code === 'ESOCKETTIMEDOUT') {
-    return {
-      status: 504,
-      message: `${serviceName} tidak merespons dalam batas waktu`,
-    }
-  }
-
-  if (code === 'ECONNREFUSED' || code === 'ENOTFOUND' || code === 'EAI_AGAIN') {
-    return {
-      status: 503,
-      message: `${serviceName} tidak dapat dihubungi, coba lagi nanti`,
-    }
-  }
-
-  return {
-    status: 502,
-    message: `${serviceName} mengalami gangguan saat meneruskan request`,
-  }
-}
-
-function sendJson(res, status, body) {
-  if (typeof res.status === 'function' && typeof res.json === 'function') {
-    return res.status(status).json(body)
-  }
-
-  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
-  return res.end(JSON.stringify(body))
-}
-
 function buildCorsConfig() {
-  const raw = process.env.CORS_ORIGIN ?? DEFAULT_CORS_ORIGINS.join(',')
+  const defaults = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    'http://localhost:4173',
+    'http://127.0.0.1:4173',
+  ]
+
+  const raw = process.env.CORS_ORIGIN ?? defaults.join(',')
   const allowedOrigins = raw
     .split(',')
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean)
 
   const allowAll = allowedOrigins.includes('*')
-  const isProduction = NODE_ENV === 'production'
+  const isProduction = config.environment === 'production'
+  const localOriginPattern = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/
 
   function isAllowed(origin) {
     if (!origin) return true
@@ -528,7 +347,7 @@ function buildCorsConfig() {
     if (allowedOrigins.includes(origin)) return true
 
     // Port Vite bisa bergeser saat development; origin lain tetap ditolak.
-    return !isProduction && LOCAL_ORIGIN_PATTERN.test(origin)
+    return !isProduction && localOriginPattern.test(origin)
   }
 
   return {
@@ -548,17 +367,4 @@ function buildCorsConfig() {
     ],
     maxAge: 3600,
   }
-}
-
-function normalizeBaseUrl(value, fallback) {
-  return (value || fallback).replace(/\/+$/, '')
-}
-
-function clamp(value, min, max) {
-  return Math.min(Math.max(value, min), max)
-}
-
-function toNumber(value) {
-  const number = Number(value)
-  return Number.isFinite(number) ? number : 0
 }

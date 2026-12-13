@@ -197,6 +197,10 @@
   border-color: #f3c1bd;
 }
 
+.catalog__notice {
+  margin: 0 0 20px;
+}
+
 /* Empty and error states */
 .empty-state,
 .error-state {
